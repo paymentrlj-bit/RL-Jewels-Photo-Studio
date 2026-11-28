@@ -1,27 +1,28 @@
 // The Drive export folder layout: (Group, only where categories share a
 // merchandising department) -> Category -> (Gender, only where it genuinely
-// varies) -> Style. Pure and side-effect-free, unlike the rest of drive.ts
+// varies). The raw POS style name is NOT a folder - it made hundreds of
+// folders holding one or two photos each. Pure and side-effect-free, unlike the rest of drive.ts
 // which makes real network calls - this is the part worth testing.
 import { describe, it, expect } from 'vitest';
 import { driveFolderSegments } from '../integrations/drive';
 
 describe('driveFolderSegments', () => {
-  it('a category with no real gender split and no shared department (Mangalsutra) is just Category/Style', () => {
-    expect(driveFolderSegments('Vati Mangalsutra', "women's")).toEqual(['Mangalsutra', 'Vati Mangalsutra']);
+  it('a category with no real gender split and no shared department (Mangalsutra) is just its Category folder', () => {
+    expect(driveFolderSegments('Vati Mangalsutra', "women's")).toEqual(['Mangalsutra']);
   });
 
   it('a category that genuinely spans genders (Ring) gets a gender level, no group', () => {
-    expect(driveFolderSegments('Gents Casting Anguthi', "men's")).toEqual(['Ring', "Men's", 'Gents Casting Anguthi']);
-    expect(driveFolderSegments('Cocktail Ring', "women's")).toEqual(['Ring', "Women's", 'Cocktail Ring']);
+    expect(driveFolderSegments('Gents Casting Anguthi', "men's")).toEqual(['Ring', "Men's"]);
+    expect(driveFolderSegments('Cocktail Ring', "women's")).toEqual(['Ring', "Women's"]);
   });
 
   it('every ear-worn category lands under one "Tops Category" folder, whatever its own trade name', () => {
     // The real request this guards: a Jhumka, a Chandbali, a Kansakhali and
     // Latkan Tops are different trade categories but the same shopping
     // department - the store wants them found in one place, not four.
-    expect(driveFolderSegments('Fancy Zumka 2', "women's")).toEqual(['Tops Category', 'Jhumka', 'Fancy Zumka 2']);
-    expect(driveFolderSegments('Chandrakanta', "women's")).toEqual(['Tops Category', 'Chandbali', 'Chandrakanta']);
-    expect(driveFolderSegments('Kansakali Design', "women's")).toEqual(['Tops Category', 'Kansakhali', 'Kansakali Design']);
+    expect(driveFolderSegments('Fancy Zumka 2', "women's")).toEqual(['Tops Category', 'Jhumka']);
+    expect(driveFolderSegments('Chandrakanta', "women's")).toEqual(['Tops Category', 'Chandbali']);
+    expect(driveFolderSegments('Kansakali Design', "women's")).toEqual(['Tops Category', 'Kansakhali']);
   });
 
   it('Bajuband, Bracelet and Chain each get their own department, not folded into Bangle/Necklace', () => {
@@ -53,28 +54,25 @@ describe('driveFolderSegments', () => {
   });
 
   it('a category with a shared department AND a gender split (Bangle) gets both levels, in order', () => {
-    expect(driveFolderSegments('Fancy Kangan 2', "women's")).toEqual(['Bangles Category', 'Bangle', "Women's", 'Fancy Kangan 2']);
+    expect(driveFolderSegments('Fancy Kangan 2', "women's")).toEqual(['Bangles Category', 'Bangle', "Women's"]);
   });
 
-  it('collapses to "General" when staff typed only the bare category name', () => {
-    expect(driveFolderSegments('Ring', "women's")).toEqual(['Ring', "Women's", 'General']);
-    expect(driveFolderSegments('mangalsutra', "women's")).toEqual(['Mangalsutra', 'General']);
-    expect(driveFolderSegments('Bangle', "women's")).toEqual(['Bangles Category', 'Bangle', "Women's", 'General']);
+  it('different spellings of the style typed at the counter all land in the same folder', () => {
+    const names = ['ZUMKA FANCY 1', 'ZUMKA FANCY 2', 'ZUMKA', 'Fancy Zumka'];
+    const folders = new Set(names.map((n) => driveFolderSegments(n, "women's").join('/')));
+    expect(folders.size).toBe(1);
+    expect(driveFolderSegments('Ring', "women's")).toEqual(['Ring', "Women's"]);
+  });
+
+  it('a gender that was never chosen gets no folder, not one called "Unspecified"', () => {
+    expect(driveFolderSegments('Gents Casting Anguthi', '')).toEqual(['Ring']);
   });
 
   it('an unrecognized item type still gets a usable path, not a crash, and no group', () => {
-    expect(driveFolderSegments('Something Brand New', "women's")).toEqual(['Uncategorized', 'Something Brand New']);
+    expect(driveFolderSegments('Something Brand New', "women's")).toEqual(['Uncategorized']);
   });
 
   it('a blank item type falls back cleanly', () => {
-    expect(driveFolderSegments('', "women's")).toEqual(['Uncategorized', 'General']);
-  });
-
-  it('trims a very long or slash-containing style name to a safe folder name', () => {
-    const long = driveFolderSegments('A'.repeat(200), "women's");
-    expect(long[long.length - 1].length).toBeLessThanOrEqual(80);
-
-    const slashy = driveFolderSegments('Chain/Pendant Combo', "women's");
-    expect(slashy[slashy.length - 1]).not.toContain('/');
+    expect(driveFolderSegments('', "women's")).toEqual(['Uncategorized']);
   });
 });
