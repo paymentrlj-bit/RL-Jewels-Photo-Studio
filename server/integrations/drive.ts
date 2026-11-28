@@ -141,38 +141,23 @@ const GENDER_LABELS: Record<string, string> = {
   unisex: 'Unisex',
 };
 
-// Drive folder names have no meaningful escaping needs beyond this - Drive
-// itself accepts almost any character - but a stray slash would visually
-// read as another path level, doubled-up spacing looks sloppy next to a
-// folder typed cleanly the first time, and a very long style name (staff
-// sometimes paste the full POS description) makes an unwieldy folder.
-function cleanSegment(value: string, fallback: string): string {
-  const cleaned = value.replace(/[/\\]/g, '-').trim().replace(/\s+/g, ' ').slice(0, 80);
-  return cleaned || fallback;
-}
-
 /**
  * (Group, only for categories that share a merchandising department with
- * others) -> Category -> (Gender, only for categories that genuinely have
- * both) -> Style -> [product's files land here]. Replaces the old flat
- * "one folder per category" layout: at 3,000+ SKUs a single "Mangalsutra"
- * or "Chain" folder had become an unbrowsable wall of files, and everything
- * the split needs is already known at export time - nothing new to ask
- * staff for.
+ * others) -> Category -> (Gender, only when the product has one and the
+ * category has both) -> [product's files land here].
+ *
+ * There used to be a last "Style" level named after the raw POS style typed
+ * at the counter ("ZUMKA FANCY 1", "ZUMKA FANCY 2", "TOPS", "TOPS FANCY",
+ * "EARINGS", "Earings"...). Staff type a different name for almost every
+ * piece, so that level split a few hundred photos across hundreds of folders
+ * holding one or two files each. The style name still travels with every
+ * photo: it is a column in the _data.csv uploaded next to it.
  *
  * Group is how the store itself shops these side by side - every ear-worn
- * style lands under "Earrings Category" whether it's a Jhumka, a Chandbali
- * or an Ear Chain, the same way a customer comparing earrings does not care
- * which of those trade names the piece happens to be. Not every category
- * has one: a few (Ring, Mangalsutra, Anklet...) are distinct enough on
- * their own that a department wrapper would only ever contain that one
- * folder.
- *
- * Style is the store's own raw style name (itemType as scanned/typed, e.g.
- * "Vati Mangalsutra", "Gents Casting Anguthi") - already the specific,
- * trade-language name staff use, no separate vocabulary needed. Falls back
- * to "General" when that name IS the category (staff typed just "Ring")
- * rather than nest a folder under itself for nothing.
+ * style lands under "Tops Category" whether it's a Jhumka, a Chandbali or an
+ * Ear Chain. Not every category has one: a few (Ring, Mangalsutra, Anklet...)
+ * are distinct enough on their own that a department wrapper would only ever
+ * contain that one folder.
  */
 export function driveFolderSegments(itemType: string, gender: string): string[] {
   const category = resolveCategory(itemType);
@@ -181,20 +166,25 @@ export function driveFolderSegments(itemType: string, gender: string): string[] 
   const group = category ? groupFor(itemType) : null;
   if (group) segments.push(group);
 
-  // Unmatched item types get their own top-level bucket, not a folder named
-  // after their raw text reused as its own style folder too - that would
-  // nest e.g. "Something New/Something New" for nothing.
+  // Unmatched item types share one bucket rather than one folder each.
   segments.push(category ? category.type : 'Uncategorized');
 
-  if (category && genderVariesFor(itemType)) {
-    segments.push(GENDER_LABELS[gender] || 'Unspecified');
+  // Only a gender that was actually chosen gets a folder - an empty one
+  // used to create a folder literally called "Unspecified".
+  if (category && genderVariesFor(itemType) && GENDER_LABELS[gender]) {
+    segments.push(GENDER_LABELS[gender]);
   }
 
-  const raw = (itemType || '').trim();
-  const isBareCategory = category !== null && raw.toLowerCase() === category.type.toLowerCase();
-  segments.push(isBareCategory || !raw ? 'General' : cleanSegment(raw, 'General'));
-
   return segments;
+}
+
+async function findFileId(accessToken: string, folderId: string, filename: string): Promise<string | null> {
+  const query = `name='${filename.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and '${folderId}' in parents and trashed=false`;
+  const res = await fetch(`${DRIVE_FILES_URL}?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const data: any = await res.json();
+  return data.files?.[0]?.id ?? null;
 }
 
 async function uploadFile(
@@ -205,7 +195,8 @@ async function uploadFile(
   content: Buffer | string
 ): Promise<string> {
   const boundary = `rlj-${Date.now()}`;
-  const metadata = JSON.stringify({ name: filename, parents: [folderId] });
+  // A PATCH may not re-send parents; a create must.
+  const metadata = JSON.stringify({ name: filename });
   const bodyContent = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
 
   const multipartBody = Buffer.concat([
@@ -215,14 +206,22 @@ async function uploadFile(
     Buffer.from(`\r\n--${boundary}--`),
   ]);
 
-  const res = await fetch(`${DRIVE_UPLOAD_URL}?uploadType=multipart&fields=id,webViewLink`, {
-    method: 'POST',
+  // Re-sending a piece (after a re-run, say) replaces its file instead of
+  // leaving two with the same name side by side.
+  const existingId = await findFileId(accessToken, folderId, filename);
+  const res = await fetch(
+    existingId
+      ? `${DRIVE_UPLOAD_URL}/${existingId}?uploadType=multipart&fields=id,webViewLink`
+      : `${DRIVE_UPLOAD_URL}?uploadType=multipart&fields=id,webViewLink`,
+    {
+    method: existingId ? 'PATCH' : 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': `multipart/related; boundary=${boundary}`,
     },
     body: multipartBody,
-  });
+    }
+  );
   const data: any = await res.json();
   if (!data.id) {
     throw new Error(data.error?.message || 'Failed to upload file to Drive.');

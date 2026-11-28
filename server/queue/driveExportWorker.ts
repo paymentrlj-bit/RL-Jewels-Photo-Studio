@@ -11,7 +11,11 @@ import { rowFor } from '../export/fields';
 import { exportProductToDrive, sharedFolderCache } from '../integrations/drive';
 import { debugDetail } from '../ai/client';
 import { logEvent } from '../logging';
-import { completeJob, failJob, type Job } from './jobs';
+import { completeJob, failJob, getLatestJobForProduct, holdJob, type Job } from './jobs';
+
+// The catalogue copy is written after approval, and it is part of the CSV that
+// goes to Drive. An automatic upload waits for it, but never longer than this.
+const COPY_WAIT_MS = 15 * 60 * 1000;
 
 export async function runDriveExportJob(job: Job, workerId: string): Promise<void> {
   const product = getProduct(job.productId);
@@ -25,6 +29,12 @@ export async function runDriveExportJob(job: Job, workerId: string): Promise<voi
   // definitely not a failure.
   if (product.status === 'exported') {
     completeJob(job.id, 'succeeded', { note: 'Already exported.' });
+    return;
+  }
+
+  const copyJob = getLatestJobForProduct(product.id, 'copy');
+  if (copyJob && (copyJob.status === 'queued' || copyJob.status === 'running') && Date.now() - Date.parse(job.createdAt) < COPY_WAIT_MS) {
+    holdJob(job.id, 60_000, 'Waiting for the catalogue copy to be written.');
     return;
   }
 

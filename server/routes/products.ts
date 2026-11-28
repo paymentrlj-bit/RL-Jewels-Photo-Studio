@@ -53,6 +53,7 @@ import { recordFixRequest } from '../db/fixRequests';
 import { queueCopyIfNeeded } from '../queue/copyQueue';
 import { matchesFilter, categoryOptions, parseWeightParam } from '../catalog/filters';
 import { cleanReasonCode, cleanReasonNote } from '../catalog/deletionReasons';
+import { isDriveConfigured, config } from '../config';
 
 /** How long a new angle photo waits for the next one before the run starts. */
 const ANGLE_SETTLE_MS = Number(process.env.ANGLE_SETTLE_MS) || 8000;
@@ -82,6 +83,15 @@ function refuseIfOutOfTries(
     tries,
   });
   return true;
+}
+
+// An approved piece goes to Google Drive by itself; the Export screen's button
+// stays as the catch-up for anything that failed or was approved earlier.
+function queueDriveExportIfConfigured(productId: string): void {
+  if (!isDriveConfigured()) return;
+  const waiting = getLatestJobForProduct(productId, 'drive_export');
+  if (waiting && (waiting.status === 'queued' || waiting.status === 'running')) return;
+  enqueueJob({ productId, type: 'drive_export', priority: -2, holdMs: 30_000, payload: { mapping: config.erpMapping, trigger: 'approve' } });
 }
 
 export const productsRouter = express.Router();
@@ -534,6 +544,7 @@ productsRouter.post('/products/:id/approve', requireManager, (req: Authenticated
   setProductStatus(product.id, 'approved', { reviewNote: String(req.body?.note || '') });
   // The catalogue copy is written now, once, instead of after every re-run of every piece.
   queueCopyIfNeeded(product.id);
+  queueDriveExportIfConfigured(product.id);
   // Everything now known to describe a good photo of this category joins its tag list.
   recordTagsApproved(product.itemType, product.tags, product.aiTags);
   logEvent('product.approved', { productId: product.id, cpc: product.cpc, tags: product.tags.join(','), aiTags: product.aiTags.join(',') }, actorFrom(req.user));

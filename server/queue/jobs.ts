@@ -242,6 +242,18 @@ export function deferJob(jobId: string, error: string): void {
     .run(error.slice(0, 500), jobId);
 }
 
+// Puts a running job back on the queue to be tried again after a pause, without
+// using up an attempt - for work that is waiting on another job, not failing.
+export function holdJob(jobId: string, ms: number, note: string): void {
+  getDb()
+    .prepare(
+      `UPDATE jobs SET status = 'queued', attempts = MAX(0, attempts - 1), last_error = ?, stage = '',
+                       locked_by = NULL, locked_at = NULL, available_at = ?
+       WHERE id = ? AND status = 'running'`
+    )
+    .run(note.slice(0, 500), new Date(Date.now() + ms).toISOString(), jobId);
+}
+
 /** How many photo runs this product has had, this one included (a re-queued job counts once). */
 export function countEnhanceRuns(productId: string): number {
   const row = getDb().prepare(`SELECT COUNT(*) AS n FROM jobs WHERE product_id = ? AND type = 'enhance'`).get(productId) as { n: number };
