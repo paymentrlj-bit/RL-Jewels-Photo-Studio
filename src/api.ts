@@ -53,6 +53,12 @@ function post<T>(path: string, body?: unknown): Promise<T> {
   return request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
 }
 
+export interface ReorganizeReport {
+  running: boolean; dryRun: boolean; startedAt: string | null; finishedAt: string | null;
+  scanned: number; alreadyRight: number; toMove: number; moved: number; unknownFiles: number; conflicts: number; failed: number;
+  sample: { name: string; from: string; to: string }[]; errors: string[];
+}
+
 export const api = {
   // --- auth ---
   health: () => request<{ status: string; features: HealthFeatures; erpMapping: string; build?: string }>('/health'),
@@ -120,6 +126,8 @@ export const api = {
   // --- export ---
   exportMappings: () =>
     request<{ mappings: { id: string; label: string; description?: string; columnCount: number }[]; active: string }>('/export/mappings'),
+  driveReorganize: () => request<{ configured: boolean; report: ReorganizeReport }>('/admin/drive/reorganize'),
+  startDriveReorganize: (dryRun: boolean) => post<{ report: ReorganizeReport }>('/admin/drive/reorganize', { dryRun }),
   driveStatus: () => request<{ configured: boolean }>('/export/drive-status'),
   // Queues the batch's uploads and returns immediately - does not wait for
   // any of them to finish. Poll driveExportStatus() for progress.

@@ -3,15 +3,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PasswordInput } from '../components/PasswordInput';
 import { makeTemporaryPassword } from '../utils/passwords';
-import { Users, Wand2, BarChart3, AlertTriangle, Check, UserPlus, RotateCcw, KeyRound } from 'lucide-react';
-import { api, ApiError, type AnalyticsSummary, type MetaFeedStatus } from '../api';
+import { Users, Wand2, BarChart3, AlertTriangle, Check, UserPlus, RotateCcw, KeyRound, FolderTree } from 'lucide-react';
+import { api, ApiError, type AnalyticsSummary, type MetaFeedStatus, type ReorganizeReport } from '../api';
 import { SimilarList } from '../components/SimilarList';
 import { TelegramSetup } from '../components/TelegramSetup';
 import { AUDIT_CHECK_FAILURE_LABELS, ROLE_LABELS, type Role } from '../types';
 import type { SessionUser } from '../types';
 import { AUDIT_CHECK_LABELS } from '../types';
 
-type Tab = 'insights' | 'staff' | 'prompt';
+type Tab = 'insights' | 'staff' | 'prompt' | 'drive';
 
 // What to tell someone whose pieces keep failing the same check - the fixes
 // that live at the counter rather than in the prompt.
@@ -34,6 +34,7 @@ export const AdminView: React.FC = () => {
           ['insights', 'Insights', BarChart3],
           ['staff', 'Staff accounts', Users],
           ['prompt', 'Enhance prompt', Wand2],
+          ['drive', 'Drive', FolderTree],
         ] as const).map(([key, label, Icon]) => (
           <button
             key={key}
@@ -51,6 +52,76 @@ export const AdminView: React.FC = () => {
       {tab === 'insights' && <InsightsPanel />}
       {tab === 'staff' && <StaffPanel />}
       {tab === 'prompt' && <PromptPanel />}
+      {tab === 'drive' && <DrivePanel />}
+    </div>
+  );
+};
+
+const DrivePanel: React.FC = () => {
+  const [report, setReport] = useState<ReorganizeReport | null>(null);
+  const [configured, setConfigured] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api.driveReorganize();
+      setConfigured(r.configured);
+      setReport(r.report);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load.');
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!report?.running) return;
+    const timer = window.setInterval(() => void load(), 3000);
+    return () => window.clearInterval(timer);
+  }, [report?.running, load]);
+
+  const start = async (dryRun: boolean) => {
+    setError(null);
+    try {
+      setReport((await api.startDriveReorganize(dryRun)).report);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not start.');
+    }
+  };
+
+  const done = report && report.startedAt && !report.running;
+  return (
+    <div className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
+      <h2 className="font-semibold text-stone-900">Tidy the photos already in Google Drive</h2>
+      <p className="text-sm text-stone-600">
+        Moves every photo and data file into its category folder (Group / Category / Gender). Files are only moved - nothing is deleted or
+        overwritten, and a file whose new folder already has one of the same name stays where it is. Start with <b>Preview</b>.
+      </p>
+      {!configured && <p className="text-sm text-amber-800">Google Drive is not set up on this server.</p>}
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={!configured || report?.running} onClick={() => void start(true)} className="min-h-[44px] rounded-lg border border-stone-300 px-4 text-sm hover:bg-stone-50 disabled:opacity-50">Preview (changes nothing)</button>
+        <button type="button" disabled={!configured || report?.running || !done || !report?.dryRun || report.toMove === 0} onClick={() => void start(false)} className="min-h-[44px] rounded-lg bg-stone-900 px-4 text-sm text-white hover:bg-stone-800 disabled:bg-stone-300">
+          Move them{done && report?.dryRun ? ` (${report.toMove})` : ''}
+        </button>
+      </div>
+      {report?.running && <p className="text-sm text-blue-700">Working… {report.scanned} files looked at so far.</p>}
+      {done && report && (
+        <div className="space-y-2 text-sm text-stone-700">
+          <p>
+            {report.dryRun ? 'Preview' : 'Moved'}: {report.scanned} files looked at, {report.alreadyRight} already in the right folder,
+            {' '}{report.dryRun ? `${report.toMove} would move` : `${report.moved} moved`}
+            {report.conflicts > 0 && `, ${report.conflicts} left (same name already there)`}
+            {report.unknownFiles > 0 && `, ${report.unknownFiles} not recognised (left alone)`}
+            {report.failed > 0 && `, ${report.failed} failed`}.
+          </p>
+          {report.sample.length > 0 && (
+            <ul className="list-disc space-y-0.5 pl-5 text-xs text-stone-500">
+              {report.sample.slice(0, 8).map((s) => <li key={s.name}>{s.name}: {s.from} → {s.to}</li>)}
+            </ul>
+          )}
+          {report.errors.map((e) => <p key={e} className="text-xs text-red-700">{e}</p>)}
+        </div>
+      )}
     </div>
   );
 };

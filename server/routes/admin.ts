@@ -35,7 +35,8 @@ import { getCpcMasterStats } from '../integrations/cpcMaster';
 import { COSTS_ARE_CALIBRATED } from '../ai/client';
 import { getUsdToInrRate } from '../integrations/exchangeRate';
 import { AUDIT_CHECKS } from '../ai/operations';
-import { isAxiomConfigured, config } from '../config';
+import { isAxiomConfigured, isDriveConfigured, config } from '../config';
+import { getReorganizeReport, startReorganize } from '../integrations/driveReorganize';
 
 export const adminRouter = express.Router();
 
@@ -352,6 +353,21 @@ const safeError = (err: unknown) => {
   const msg = (err as Error)?.message || 'That did not work.';
   return token ? msg.split(token).join('***') : msg;
 };
+
+// One-time tidy of photos already in Drive into the current folder layout.
+// Starts in the background; the page polls the GET for progress. Preview
+// (dryRun) changes nothing. Moves only - nothing is deleted or overwritten.
+adminRouter.get('/drive/reorganize', (_req, res) => {
+  res.json({ configured: isDriveConfigured(), report: getReorganizeReport() });
+});
+
+adminRouter.post('/drive/reorganize', (req: AuthenticatedRequest, res) => {
+  if (!isDriveConfigured()) {
+    res.status(503).json({ error: 'Google Drive is not set up on this server.' });
+    return;
+  }
+  res.status(202).json({ report: startReorganize(req.body?.dryRun !== false, req.user?.username) });
+});
 
 adminRouter.get('/telegram', (_req, res) => {
   res.json(telegramStatus());
