@@ -16,7 +16,7 @@ import { resolveCategory, genderVariesFor, groupFor } from '../catalog/taxonomy'
 // manage files it creates itself, nothing else in the connected Drive.
 
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files';
-const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
+export const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
 
 let cachedClient: OAuth2Client | null = null;
 
@@ -126,7 +126,7 @@ async function findOrCreateFolder(accessToken: string, name: string, parentId: s
 // level exists (the search hits before any create is attempted, and is
 // skipped entirely on a cache hit), and no worse than the old flat
 // structure's single call on a repeat upload.
-async function findOrCreateFolderPath(accessToken: string, segments: string[], rootId: string, cache: FolderCache): Promise<string> {
+export async function findOrCreateFolderPath(accessToken: string, segments: string[], rootId: string, cache: FolderCache): Promise<string> {
   let parentId = rootId;
   for (const segment of segments) {
     parentId = await findOrCreateFolder(accessToken, segment, parentId, cache);
@@ -178,7 +178,7 @@ export function driveFolderSegments(itemType: string, gender: string): string[] 
   return segments;
 }
 
-async function findFileId(accessToken: string, folderId: string, filename: string): Promise<string | null> {
+export async function findFileId(accessToken: string, folderId: string, filename: string): Promise<string | null> {
   const query = `name='${filename.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and '${folderId}' in parents and trashed=false`;
   const res = await fetch(`${DRIVE_FILES_URL}?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1`, {
     headers: { Authorization: `Bearer ${accessToken}` },
