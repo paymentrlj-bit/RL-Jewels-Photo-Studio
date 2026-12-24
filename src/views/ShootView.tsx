@@ -15,7 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera, ScanLine, AlertTriangle, CheckCircle2,
-  RotateCcw, Video, History, Eye, Plus, X, Crop,
+  RotateCcw, Video, History, Eye, Plus, X, Crop, Trash2,
 } from 'lucide-react';
 import { api, ApiError, type SimilarMatch } from '../api';
 import { ITEM_TYPE_SUGGESTIONS } from '../itemTypes';
@@ -557,24 +557,24 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
                 onChange={handleExtraPhoto}
               />
 
-              <div className="grid grid-cols-[1fr_1fr_1.2fr] gap-1 sm:gap-2">
+              <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-5">
                 <button type="button" disabled={isSubmitting || isChecking} onClick={() => setEditing(true)}
-                  className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-amber-800 hover:bg-amber-50 sm:flex-row sm:text-sm">
-                  <Crop className="size-4" /> Rotate / crop
+                  className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-amber-800 hover:bg-amber-50 hover:text-amber-900 disabled:opacity-50 sm:gap-2 sm:text-sm">
+                  <Crop className="h-4 w-4 shrink-0" /> Rotate / crop
                 </button>
                 <button type="button" disabled={isSubmitting || addingExtraPhoto || isChecking}
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-stone-700 hover:bg-stone-100 sm:flex-row sm:text-sm">
-                  <RotateCcw className="size-4" /> Retake
+                  className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50 sm:gap-2 sm:text-sm">
+                  <RotateCcw className="h-4 w-4 shrink-0" /> Retake
                 </button>
                 <button type="button" disabled={isSubmitting || checking} onClick={clearPhoto}
-                  className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 text-xs font-semibold text-[#86172a] hover:bg-rose-100 disabled:opacity-50 sm:flex-row sm:text-sm">
-                  <X className="size-4" /> Cancel photo
+                  className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 disabled:opacity-50 sm:gap-2 sm:text-sm">
+                  <Trash2 className="h-4 w-4 shrink-0" /> Delete
                 </button>
               </div>
-              <p className="text-center text-xs text-stone-600">
-                Retake and cancel are free before sending.
-                {extraPhotos.length > 0 && ' Cancel removes all unsent angles.'}
+              <p className="text-xs text-stone-500">
+                Retake and delete are free before sending.
+                {extraPhotos.length > 0 && ' Delete removes all unsent angles.'}
               </p>
               {editing && photo && (
                 <PhotoEditor
