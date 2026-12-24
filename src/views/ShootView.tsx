@@ -233,14 +233,27 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onerror = () => setError('Cannot read the photo. Please select it again.');
-    reader.onload = () => void acceptPhoto(String(reader.result), file);
+    const ticket = ++activePhoto.current;
+    setChecking(true);
+    reader.onerror = () => {
+      if (ticket !== activePhoto.current) return;
+      setChecking(false);
+      setError('Cannot read the photo. Please select it again.');
+    };
+    reader.onload = () => {
+      if (ticket === activePhoto.current) void acceptPhoto(String(reader.result), file);
+    };
     reader.readAsDataURL(file);
     event.target.value = '';
   }, [acceptPhoto]);
 
   const clearPhoto = useCallback(() => {
     activePhoto.current++;
+    captureKey.current = '';
+    setCheckingPhoto(false);
+    setAddingExtraPhoto(false);
+    setEditing(false);
+    setError(null);
     setChecking(false);
     setPhoto(null);
     setSimilar([]);
@@ -257,6 +270,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
     setAddingExtraPhoto(true);
     const ticket = activePhoto.current;
     reader.onerror = () => {
+      if (ticket !== activePhoto.current) return;
       setAddingExtraPhoto(false);
       setError('Could not read the extra angle. Please select it again.');
     };
@@ -267,9 +281,9 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
         if (!/^data:image\/(jpeg|png|webp);base64,/.test(scaled)) throw new Error('Unsupported image');
         setExtraPhotos((prev) => [...prev, scaled].slice(0, MAX_EXTRA_PHOTOS));
       } catch {
-        setError('Extra angle could not be added. Choose a JPEG, PNG or WebP file.');
+        if (ticket === activePhoto.current) setError('Extra angle could not be added. Choose a JPEG, PNG or WebP file.');
       } finally {
-        setAddingExtraPhoto(false);
+        if (ticket === activePhoto.current) setAddingExtraPhoto(false);
       }
     };
     reader.readAsDataURL(file);
@@ -480,7 +494,8 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={clearPhoto}
+                        disabled={isSubmitting || addingExtraPhoto || isChecking}
+                        onClick={() => fileInputRef.current?.click()}
                         className="min-h-[44px] rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
                       >
                         Retake it
@@ -542,22 +557,25 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
                 onChange={handleExtraPhoto}
               />
 
-              <div className="flex flex-wrap gap-x-4">
-                <button
-                  type="button"
-                  onClick={() => setEditing(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-amber-800 hover:text-amber-900"
-                >
-                  <Crop className="w-4 h-4" /> Rotate / crop
+              <div className="grid grid-cols-[1fr_1fr_1.2fr] gap-1 sm:gap-2">
+                <button type="button" disabled={isSubmitting || isChecking} onClick={() => setEditing(true)}
+                  className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-amber-800 hover:bg-amber-50 sm:flex-row sm:text-sm">
+                  <Crop className="size-4" /> Rotate / crop
                 </button>
-                <button
-                  type="button"
-                  onClick={clearPhoto}
-                  className="inline-flex min-h-[44px] items-center gap-2 text-sm text-stone-600 hover:text-stone-900"
-                >
-                  <RotateCcw className="w-4 h-4" /> Retake
+                <button type="button" disabled={isSubmitting || addingExtraPhoto || isChecking}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-stone-700 hover:bg-stone-100 sm:flex-row sm:text-sm">
+                  <RotateCcw className="size-4" /> Retake
+                </button>
+                <button type="button" disabled={isSubmitting || checking} onClick={clearPhoto}
+                  className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 text-xs font-semibold text-[#86172a] hover:bg-rose-100 disabled:opacity-50 sm:flex-row sm:text-sm">
+                  <X className="size-4" /> Cancel photo
                 </button>
               </div>
+              <p className="text-center text-xs text-stone-600">
+                Retake and cancel are free before sending.
+                {extraPhotos.length > 0 && ' Cancel removes all unsent angles.'}
+              </p>
               {editing && photo && (
                 <PhotoEditor
                   src={photo}
