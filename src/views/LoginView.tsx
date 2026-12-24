@@ -32,11 +32,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onSignedIn, aiConfigured }
   }, [username, password, onSignedIn]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
+    <div className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,#652437,#260f19_72%)] px-5 py-10">
       <div className="w-full max-w-sm">
-        <div className="mb-8 flex justify-center"><BrandLogo /></div>
+        <div className="mb-7 flex flex-col items-center gap-3 text-center"><BrandLogo size="lg" /><p className="text-xs uppercase tracking-[0.28em] text-amber-200">RL Jewels</p><p className="font-serif text-4xl text-white">Photo Studio</p></div>
 
-        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-stone-200 bg-white p-6">
+        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl sm:p-8">
           <h1 className="text-lg font-semibold text-stone-900">Sign in</h1>
 
           {!aiConfigured && (
@@ -59,27 +59,27 @@ export const LoginView: React.FC<LoginViewProps> = ({ onSignedIn, aiConfigured }
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
               autoFocus
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-amber-400 focus:ring-2 focus:ring-amber-400"
+              className="w-full min-h-12 rounded-xl border border-stone-300 px-3 py-2 text-sm focus:border-amber-400 focus:ring-2 focus:ring-amber-400"
             />
           </div>
 
           <div>
             <label htmlFor="password" className="mb-1 block text-sm font-medium text-stone-700">Password</label>
-            <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="current-password" className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-amber-400 focus:ring-2 focus:ring-amber-400" />
+            <PasswordInput id="password" value={password} onChange={setPassword} autoComplete="current-password" className="w-full min-h-12 rounded-xl border border-stone-300 px-3 py-2 text-sm focus:border-amber-400 focus:ring-2 focus:ring-amber-400" />
           </div>
 
           <button
             type="submit"
             disabled={busy || !username || !password}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:bg-stone-300"
+            className="flex w-full items-center justify-center gap-2 rounded-lg min-h-12 bg-[#601b31] px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:bg-stone-300"
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
 
-        <p className="mt-4 text-center text-xs text-stone-500">
-          Each staff member signs in with their own account. Ask an admin if you do not have one yet.
+        <p className="mt-4 text-center text-xs leading-5 text-stone-200">
+          Use your staff account. Need access? Ask your administrator.
         </p>
       </div>
     </div>

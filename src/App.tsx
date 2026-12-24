@@ -1,3 +1,4 @@
+import { StudioStatus } from './components/StudioStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, WifiOff, AlertTriangle, RefreshCw } from 'lucide-react';
 import { api, ApiError, setUnauthorizedHandler } from './api';
@@ -115,18 +116,22 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [updateReady, forceUpdate]);
 
+  const latestRequest = useRef(0);
   const refresh = useCallback(async () => {
     if (!user) return;
+    const request = ++latestRequest.current;
     try {
       const [productData, queueData] = await Promise.all([
         api.listProducts({ limit: 200 }),
         api.queueStatus(),
       ]);
+      if (request !== latestRequest.current) return;
       setProducts(productData.products);
       setQueue(queueData.depth);
       setBlockingIssue(queueData.blockingIssue);
       setError(null);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       // A transient poll failure should not throw an error banner up over a
       // working screen - only a real, repeatable problem is worth surfacing.
       if (err instanceof ApiError && err.status !== 401) setError(err.message);
@@ -135,11 +140,33 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
-    void refresh();
     api.currentBatch().then((data) => setBatch(data.batch)).catch(() => undefined);
 
-    const timer = window.setInterval(refresh, POLL_MS);
-    return () => window.clearInterval(timer);
+    let timer: number;
+    let disposed = false;
+    let busy = false;
+    const schedule = () => {
+      if (!disposed && !document.hidden) timer = window.setTimeout(poll, POLL_MS);
+    };
+    const poll = async () => {
+      if (document.hidden || disposed || busy) return;
+      busy = true;
+      await refresh();
+      busy = false;
+      schedule();
+    };
+    const visibility = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    void poll();
+    return () => {
+      disposed = true;
+      latestRequest.current++;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visibility);
+    };
   }, [user, refresh]);
 
   const handleLogout = useCallback(async () => {
@@ -183,31 +210,31 @@ export default function App() {
           <div className="flex items-center gap-3">
             <BrandLogo />
             {batch && (
-              <span className="hidden rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-600 sm:inline">
+              <span className="hidden max-w-36 truncate rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-600 sm:inline">
                 {batch.name}
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-3 text-sm">
-            <span className="hidden items-center gap-1.5 text-stone-500 sm:flex">
+            <span className="hidden items-center gap-1.5 text-stone-500 lg:flex">
               <span className={`h-2 w-2 rounded-full ${queue.running > 0 ? 'animate-pulse bg-blue-500' : 'bg-stone-300'}`} />
               {queue.queued + queue.running > 0
                 ? `${queue.queued + queue.running} processing`
-                : 'Queue clear'}
+                : queue.failed ? queue.failed + ' failed' : 'Queue clear'}
             </span>
-            <span className="text-stone-700">{user.displayName}</span>
+            <span className="max-w-24 truncate text-stone-700 sm:max-w-48">{user.displayName}</span>
             <button
               type="button"
-              onClick={() => setChangingPassword(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-stone-600 hover:bg-stone-100"
+              aria-label="Change password" onClick={() => setChangingPassword(true)}
+              className="inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 rounded-lg px-2 py-1.5 text-stone-600 hover:bg-stone-100"
             >
               <KeyRound className="w-4 h-4" /> <span className="hidden sm:inline">Password</span>
             </button>
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-stone-600 hover:bg-stone-100"
+              aria-label="Sign out" onClick={handleLogout}
+              className="inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 rounded-lg px-2 py-1.5 text-stone-600 hover:bg-stone-100"
             >
               <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Sign out</span>
             </button>
@@ -219,9 +246,10 @@ export default function App() {
             <button
               key={key}
               type="button"
+              aria-current={tab === key ? "page" : undefined}
               onClick={() => setTab(key)}
-              className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                tab === key ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100'
+              className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                tab === key ? 'bg-[#601b31] text-white' : 'text-stone-600 hover:bg-stone-100'
               }`}
             >
               <Icon className="w-4 h-4" /> {label}
@@ -288,6 +316,12 @@ export default function App() {
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{error}</span>
           </div>
+        )}
+
+        {tab === 'shoot' && (
+          <StudioStatus queue={queue} review={awaitingCount} issues={problemCount}
+            status={!isOnline ? 'Offline' : error ? 'Refresh failed' : blockingIssue || features?.ai === false ? 'AI paused' : queue.running ? 'Processing' : queue.queued ? 'Waiting' : 'Idle'}
+            onReview={() => setTab('review')} />
         )}
 
         {tab === 'shoot' && (

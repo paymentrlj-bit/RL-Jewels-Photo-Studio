@@ -94,17 +94,18 @@ async function findOrCreateFolder(accessToken: string, name: string, parentId: s
   if (cached) return cached;
 
   const query = `'${parentId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`;
-  const searchRes = await fetch(`${DRIVE_FILES_URL}?q=${encodeURIComponent(query)}&fields=files(id,name)&pageSize=1000`, {
+  const searchRes = await driveRequest(`${DRIVE_FILES_URL}?q=${encodeURIComponent(query)}&fields=files(id,name)&pageSize=1000`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   const searchData: any = await searchRes.json();
-  const existing = (searchData.files || []).find((f: any) => normalizeFolderName(f.name) === target);
+  if (!Array.isArray(searchData.files)) throw new Error('Invalid Drive folder response.');
+  const existing = searchData.files.find((f: any) => normalizeFolderName(f.name) === target);
   if (existing) {
     cache.set(cacheKey, existing.id);
     return existing.id;
   }
 
-  const createRes = await fetch(DRIVE_FILES_URL, {
+  const createRes = await driveRequest(DRIVE_FILES_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -178,16 +179,42 @@ export function driveFolderSegments(itemType: string, gender: string): string[] 
   return segments;
 }
 
+// Retry only reads and replacement writes. A timed-out create may already
+// exist in Drive and must be looked up again before another POST.
+async function driveRequest(url: string, init: RequestInit): Promise<Response> {
+  const attempts = init.method === 'POST' ? 1 : 3;
+  for (let attempt = 1; ; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(url, { ...init, signal: AbortSignal.timeout(45_000) });
+    } catch (err) {
+      if (attempt >= attempts) throw err;
+      await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+      continue;
+    }
+    if (response.ok !== false) return response;
+    const transient = [408, 429, 500, 502, 503, 504].includes(response.status);
+    const delay = Number(response.headers.get('retry-after')) * 1000;
+    if (!transient || attempt >= attempts || delay > 15000) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.error?.message || 'Drive request failed (HTTP ' + response.status + ').');
+    }
+    await response.body?.cancel();
+    await new Promise(resolve => setTimeout(resolve, Math.max(delay || 0, 1000 * attempt)));
+  }
+}
+
 export async function findFileId(accessToken: string, folderId: string, filename: string): Promise<string | null> {
   const query = `name='${filename.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and '${folderId}' in parents and trashed=false`;
-  const res = await fetch(`${DRIVE_FILES_URL}?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1`, {
+  const res = await driveRequest(`${DRIVE_FILES_URL}?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   const data: any = await res.json();
-  return data.files?.[0]?.id ?? null;
+  if (!Array.isArray(data.files)) throw new Error('Invalid Drive search response.');
+  return data.files[0]?.id ?? null;
 }
 
-async function uploadFile(
+export async function uploadFile(
   accessToken: string,
   folderId: string,
   filename: string,
@@ -196,7 +223,8 @@ async function uploadFile(
 ): Promise<string> {
   const boundary = `rlj-${Date.now()}`;
   // A PATCH may not re-send parents; a create must.
-  const metadata = JSON.stringify({ name: filename });
+  const existingId = await findFileId(accessToken, folderId, filename);
+  const metadata = JSON.stringify(existingId ? { name: filename } : { name: filename, parents: [folderId] });
   const bodyContent = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
 
   const multipartBody = Buffer.concat([
@@ -208,8 +236,7 @@ async function uploadFile(
 
   // Re-sending a piece (after a re-run, say) replaces its file instead of
   // leaving two with the same name side by side.
-  const existingId = await findFileId(accessToken, folderId, filename);
-  const res = await fetch(
+  const res = await driveRequest(
     existingId
       ? `${DRIVE_UPLOAD_URL}/${existingId}?uploadType=multipart&fields=id,webViewLink`
       : `${DRIVE_UPLOAD_URL}?uploadType=multipart&fields=id,webViewLink`,

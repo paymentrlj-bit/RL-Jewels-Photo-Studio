@@ -1,3 +1,4 @@
+import { canvasJpeg } from '../utils/canvasJpeg';
 import React, { useRef, useState, useEffect } from 'react';
 import { Camera, X, RefreshCw, AlertCircle, Sparkles } from 'lucide-react';
 import { logClientEvent } from '../utils/analytics';
@@ -19,6 +20,9 @@ export const CameraModal: React.FC<CameraModalProps> = ({
   onCapture,
   title,
 }) => {
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const generation = useRef(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -68,12 +72,14 @@ export const CameraModal: React.FC<CameraModalProps> = ({
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
+    const gray = new Float32Array(size * size);
+    const report = (label: string, tone: 'good' | 'warn') =>
+      setLiveReadout(previous => previous?.label === label ? previous : { label, tone });
     const interval = setInterval(() => {
       const video = videoRef.current;
-      if (!video || video.videoWidth === 0) return;
+      if (document.hidden || !video || video.readyState < 2 || video.videoWidth === 0) return;
       ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight, 0, 0, size, size);
       const { data } = ctx.getImageData(0, 0, size, size);
-      const gray = new Float32Array(size * size);
       let darkCount = 0;
       let brightCount = 0;
       for (let i = 0, p = 0; i < data.length; i += 4, p++) {
@@ -85,11 +91,11 @@ export const CameraModal: React.FC<CameraModalProps> = ({
       const totalPx = size * size;
 
       if (darkCount / totalPx > 0.6) {
-        setLiveReadout({ label: 'Too Dark - Add Light', tone: 'warn' });
+        report('Too Dark - Add Light', 'warn');
         return;
       }
       if (brightCount / totalPx > 0.45) {
-        setLiveReadout({ label: 'Glare / Overexposed', tone: 'warn' });
+        report('Glare / Overexposed', 'warn');
         return;
       }
 
@@ -109,9 +115,9 @@ export const CameraModal: React.FC<CameraModalProps> = ({
       const variance = edgeSumSq / edgeCount - mean * mean;
 
       if (variance < 40) {
-        setLiveReadout({ label: 'Hold Steady - Blurry', tone: 'warn' });
+        report('Hold Steady - Blurry', 'warn');
       } else {
-        setLiveReadout({ label: 'Good Exposure & Focus', tone: 'good' });
+        report('Good Exposure & Focus', 'good');
       }
     }, 500);
 
@@ -119,14 +125,11 @@ export const CameraModal: React.FC<CameraModalProps> = ({
   }, [stream, guideEnabled, error]);
 
   useEffect(() => {
-    if (!isOpen) {
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-        setStream(null);
-      }
-      return;
-    }
-
+    setReady(false);
+    setSaving(false);
+    setStream(null);
+    if (!isOpen) return;
+    let owned: MediaStream | undefined;
     let isMounted = true;
     async function startCamera() {
       try {
@@ -140,14 +143,15 @@ export const CameraModal: React.FC<CameraModalProps> = ({
           audio: false,
         });
 
-        if (isMounted) {
-          setStream(mediaStream);
-          if (videoRef.current) {
-            videoRef.current.srcObject = mediaStream;
-          }
+        if (!isMounted) {
+          mediaStream.getTracks().forEach(t => t.stop());
+          return;
         }
-      } catch (err: any) {
-        console.error('Camera stream error:', err);
+        owned = mediaStream;
+        setStream(mediaStream);
+        if (videoRef.current) videoRef.current.srcObject = mediaStream;
+      } catch {
+        if (!isMounted) return;
         setError('Camera access is restricted or unavailable in this browser preview. You can use standard file picker or photo capture.');
       }
     }
@@ -156,24 +160,27 @@ export const CameraModal: React.FC<CameraModalProps> = ({
 
     return () => {
       isMounted = false;
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      generation.current++;
+      owned?.getTracks().forEach(t => t.stop());
     };
   }, [isOpen, facingMode]);
 
   if (!isOpen) return null;
 
-  const handleTakePhoto = () => {
-    if (!videoRef.current) return;
+  const handleTakePhoto = async () => {
+    if (!videoRef.current || !ready || saving || videoRef.current.readyState < 2) return;
     const video = videoRef.current;
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth || 1280;
     canvas.height = video.videoHeight || 720;
     const ctx = canvas.getContext('2d');
-    if (ctx) {
+    const session = generation.current;
+    setSaving(true);
+    try {
+      if (!ctx) throw new Error();
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const dataUrl = await canvasJpeg(canvas, 0.92);
+      if (session !== generation.current) return;
       logClientEvent('capture_shutter', {
         method: 'in-app-camera',
         guideEnabled,
@@ -182,11 +189,18 @@ export const CameraModal: React.FC<CameraModalProps> = ({
       });
       onCapture(dataUrl);
       onClose();
+    } catch {
+      if (session === generation.current) {
+        stream?.getTracks().forEach(t => t.stop());
+        setError('Could not capture this frame. Reopen the camera or upload a photo.');
+      }
+    } finally {
+      if (session === generation.current) setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col items-center justify-between p-4">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-md flex flex-col items-center justify-between p-4">
       {/* Top Header */}
       <div className="w-full max-w-md flex items-center justify-between text-white py-2">
         <div>
@@ -214,7 +228,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
       </div>
 
       {/* Viewfinder Container */}
-      <div className="relative w-full max-w-md aspect-square bg-stone-950 rounded-2xl overflow-hidden border-2 border-amber-500/40 flex items-center justify-center">
+      <div className="relative w-full max-w-md min-h-40 aspect-square bg-stone-950 rounded-2xl overflow-hidden border-2 border-amber-500/40 flex items-center justify-center">
         {error ? (
           <div className="p-4 text-center text-xs text-stone-300 space-y-3">
             <AlertCircle className="w-8 h-8 text-amber-400 mx-auto" />
@@ -223,17 +237,18 @@ export const CameraModal: React.FC<CameraModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 bg-amber-500 text-stone-950 font-bold rounded-lg"
             >
-              Use Phone File / Camera Button
+              Close camera
             </button>
           </div>
         ) : (
           <>
             <video
               ref={videoRef}
+              onCanPlay={() => setReady(true)}
               autoPlay
               playsInline
               muted
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
 
             {/* Viewfinder Framing Overlay - toggle-able */}
@@ -269,7 +284,7 @@ export const CameraModal: React.FC<CameraModalProps> = ({
         <button
           onClick={() => setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))}
           className="p-3 rounded-full bg-stone-800 text-stone-300 hover:text-white"
-          title="Switch Camera"
+          disabled={saving} title="Switch Camera"
         >
           <RefreshCw className="w-5 h-5" />
         </button>
@@ -277,11 +292,11 @@ export const CameraModal: React.FC<CameraModalProps> = ({
         {/* Big Shutter Button */}
         <button
           onClick={handleTakePhoto}
-          disabled={Boolean(error)}
+          aria-label="Take photo" disabled={Boolean(error) || !ready || saving}
           className="w-18 h-18 rounded-full bg-gradient-to-tr from-amber-400 to-amber-600 p-1 flex items-center justify-center shadow-lg active:scale-95 transition-transform disabled:opacity-50"
         >
           <div className="w-full h-full rounded-full border-4 border-stone-950 bg-stone-100 flex items-center justify-center">
-            <Camera className="w-7 h-7 text-stone-950" />
+            {saving ? <RefreshCw className="w-7 h-7 animate-spin text-stone-950" /> : <Camera className="w-7 h-7 text-stone-950" />}
           </div>
         </button>
 
@@ -289,16 +304,24 @@ export const CameraModal: React.FC<CameraModalProps> = ({
         <label className="p-3 rounded-full bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold cursor-pointer flex items-center justify-center">
           <span>Upload</span>
           <input
-            type="file"
+            disabled={saving} type="file"
             accept="image/*"
             capture="environment"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (!file) return;
+              const session = generation.current;
+              setSaving(true);
               const reader = new FileReader();
+              reader.onerror = () => {
+                if (session !== generation.current) return;
+                setSaving(false);
+                stream?.getTracks().forEach(t => t.stop());
+                setError('Cannot read this file. Try another photo.');
+              };
               reader.onload = (event) => {
-                if (typeof event.target?.result === 'string') {
+                if (session === generation.current && typeof event.target?.result === 'string') {
                   logClientEvent('capture_shutter', { method: 'native-upload-fallback' });
                   onCapture(event.target.result);
                   onClose();

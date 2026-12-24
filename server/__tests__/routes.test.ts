@@ -620,6 +620,30 @@ describe('duplicate CPC prevention', () => {
     return (await loginAs('staffer', 'a-real-password-1')).cookie!;
   }
 
+  it('saves all angles with one job after a lost response', async () => {
+    const cookie = await staff();
+    const photo = await (await import('sharp')).default({ create: { width: 80, height: 100, channels: 3, background: 'gold' } }).jpeg().toBuffer();
+    const image = 'data:image/jpeg;base64,' + photo.toString('base64');
+    const fields = { cpc: '1516L350', captureKey: 'abcdef0011223344', itemType: 'Pendant', images: [image, image, image] };
+    const send = () => request(app).post('/api/shoot').set('Cookie', cookie).send(fields);
+    const first = await send();
+    expect(first.status).toBe(201);
+    expect(first.body.product.anglePhotoIds).toHaveLength(2);
+    const replay = await send();
+    expect(replay.body.product.id).toBe(first.body.product.id);
+    expect(replay.body.replay).toBe(true);
+    expect(getDb().prepare('SELECT id FROM jobs').all()).toHaveLength(1);
+    expect(getDb().prepare('SELECT id FROM photos').all()).toHaveLength(3);
+  });
+
+  it('rejects a missing angle without leaving a duplicate CPC', async () => {
+    const cookie = await staff();
+    const result = await request(app).post('/api/shoot').set('Cookie', cookie)
+      .send({ captureKey: 'abcdef0011223344', images: ['data:image/jpeg;base64,YQ==', ''] });
+    expect(result.status).toBe(400);
+    expect(getDb().prepare('SELECT id FROM products').all()).toHaveLength(0);
+  });
+
   it('refuses a second product for a CPC already in progress', async () => {
     const cookie = await staff();
     const first = await request(app).post('/api/products').set('Cookie', cookie).send({ cpc: '1516L350', itemType: 'Pendant' });

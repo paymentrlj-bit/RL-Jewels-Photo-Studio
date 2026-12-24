@@ -12,9 +12,14 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { X, ScanLine, AlertCircle, Flashlight, Camera, ZoomIn } from 'lucide-react';
-import { createCodeReader, type CodeReader } from '../utils/codeReader';
+import type { CodeReader } from '../utils/codeReader';
 import { extractCpc } from '../../server/catalog/tagCode';
 import { logClientEvent } from '../utils/analytics';
+
+async function createCodeReader() {
+  const module = await import('../utils/codeReader');
+  return module.createCodeReader();
+}
 
 interface ScannerModalProps {
   isOpen: boolean;
@@ -203,7 +208,9 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({ isOpen, onClose, onS
       void tick();
     };
 
-    void start();
+    void start().catch(() => {
+      if (!stopped) setError('Scanner unavailable. Reopen the scanner or type the CPC.');
+    });
 
     return () => {
       stopped = true;

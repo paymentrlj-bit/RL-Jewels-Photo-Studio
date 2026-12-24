@@ -113,6 +113,22 @@ describe('paddedPixelBox', () => {
 });
 
 describe('cropDetailRegions', () => {
+  it('normalizes orientation once and preserves crop order for three references', async () => {
+    const image = await sharp({ create: { width: 400, height: 200, channels: 3, background: 'red' } })
+      .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    const crops = await cropDetailRegions(image, [
+      { box: [0, 0, 1000, 1000], label: 'whole' },
+      { box: [0, 0, 500, 500], label: 'upper' },
+      { box: [500, 500, 1000, 1000], label: 'lower' },
+    ]);
+    expect(crops.map(x => x.crop.label)).toEqual(['whole', 'upper', 'lower']);
+    expect(await sharp(Buffer.from(crops[0].crop.base64, 'base64')).metadata()).toMatchObject({ width: 200, height: 400 });
+  });
+  it('handles photos above the decoded memory limit', async () => {
+    const image = await sharp({ create: { width: 2600, height: 2000, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+    const [first] = await cropDetailRegions(image, [{ box: [0, 0, 1000, 1000], label: 'full' }]);
+    expect((await sharp(Buffer.from(first.crop.base64, 'base64')).metadata()).width).toBe(1024);
+  });
   it('crops the right pixels - [ymin, xmin, ymax, xmax], not x/y swapped', async () => {
     // A wide blue image with one red square. If y and x were swapped anywhere
     // in the maths, the crop would land on plain blue.

@@ -87,6 +87,24 @@ export const api = {
     request<{ categories: { type: string; count: number; aliases: string[] }[] }>(`/products/categories?status=${encodeURIComponent(status)}`),
   getProduct: (id: string) =>
     request<{ product: Product; previousShoots: Product[] }>(`/products/${id}`),
+  async submitShoot(fields: Record<string, unknown>) {
+    const body = JSON.stringify(fields);
+    if (new Blob([body]).size > 25 * 1024 * 1024) {
+      throw new ApiError(413, 'Photos are too large together. Use smaller images and try again.');
+    }
+    for (let attempt = 0; ; attempt++) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 90000);
+      try {
+        return await request<{ product: Product }>('/shoot', { method: 'POST', body, signal: controller.signal });
+      } catch (err) {
+        if (attempt >= 2 || (err instanceof ApiError && ![408, 502, 503, 504].includes(err.status))) throw err;
+      } finally {
+        window.clearTimeout(timer);
+      }
+      await new Promise(resolve => window.setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  },
   createProduct: (fields: Record<string, unknown>) => post<{ product: Product }>('/products', fields),
   updateProduct: (id: string, fields: Record<string, unknown>) =>
     request<{ product: Product }>(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(fields) }),

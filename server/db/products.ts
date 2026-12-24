@@ -223,7 +223,7 @@ const EDITABLE_COLUMNS: Record<string, string> = {
 };
 
 export function createProduct(input: { createdBy: string; batchId?: string | null } & Partial<Product>): Product {
-  const id = newId('prd');
+  const id = input.id ?? newId('prd');
   const at = nowIso();
 
   const row: ProductRow = {

@@ -225,16 +225,23 @@ export async function cropDetailRegions(
 ): Promise<{ region: DetailRegion; crop: ReferenceImage }[]> {
   if (regions.length === 0) return [];
 
-  // Orientation is baked in once so the crop boxes land on the same pixels the
-  // model's box coordinates referred to.
-  const oriented = await sharp(image).rotate().toBuffer({ resolveWithObject: true });
+  // Keep one decoded RGB frame for typical phone uploads (at most 15 MB).
+  // Larger sources stay compressed between crops to bound worker memory.
+  const meta = await sharp(image).metadata();
+  const useRaw = meta.width * meta.height <= 5_000_000;
+  const oriented = useRaw
+    ? await sharp(image).rotate().toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    : meta.orientation && meta.orientation !== 1
+      ? await sharp(image).rotate().toBuffer({ resolveWithObject: true })
+      : { data: image, info: meta };
   const { width, height } = oriented.info;
+  const input = useRaw ? { raw: { width, height, channels: 3 as const } } : {};
 
   const out: { region: DetailRegion; crop: ReferenceImage }[] = [];
   for (const region of regions) {
     const rect = paddedPixelBox(region.box, width, height);
     if (rect.width < 16 || rect.height < 16) continue;
-    const data = await sharp(oriented.data)
+    const data = await sharp(oriented.data, input)
       .extract(rect)
       .resize({ width: CROP_MAX_EDGE, height: CROP_MAX_EDGE, fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 90 })

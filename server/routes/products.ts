@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { unlinkSync } from 'node:fs';
+import { getDb } from '../db';
+import { absolutePathFor } from '../storage/images';
 // Products, photos, batches and the queue - the routes staff actually use.
 //
 // The shape of this API is the whole point of v2. In v1 the capture endpoint
@@ -232,9 +236,35 @@ productsRouter.get('/products/categories', (req, res) => {
   res.json({ categories: categoryOptions(listFilterRows({ statuses })) });
 });
 
-productsRouter.post('/products', (req: AuthenticatedRequest, res) => {
+productsRouter.post(['/products', '/shoot'], (req: AuthenticatedRequest, res) => {
   const user = req.user!;
   const body = req.body || {};
+
+  // A capture and all angles share a single transaction and one enhancement job.
+  const isShoot = /^\/shoot\/?$/i.test(req.path);
+  const images: string[] = isShoot ? body.images : [];
+  let captureId: string | undefined;
+  if (isShoot) {
+    if (!Array.isArray(images) || images.length < 1 || images.length > 3 ||
+        !images.every(value => typeof value === 'string' && /^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(value)) ||
+        typeof body.captureKey !== 'string' || !/^[a-z0-9-]{16,64}$/i.test(body.captureKey)) {
+      res.status(400).json({ error: 'Choose one to three JPEG, PNG or WebP photos.' });
+      return;
+    }
+    const digest = createHash('sha256').update(user.id).update(':').update(body.captureKey);
+    for (const image of images) digest.update(image);
+    captureId = 'prd_' + digest.digest('hex').slice(0, 32);
+    const existing = getProduct(captureId, { includeArchived: true });
+    if (existing) {
+      const product = decorate(existing.id);
+      if (!product) {
+        res.status(409).json({ error: 'This capture was archived. Check the archive before reshooting.' });
+        return;
+      }
+      res.json({ product, replay: true });
+      return;
+    }
+  }
 
   const cpc = String(body.cpc || '').trim();
 
@@ -259,24 +289,47 @@ productsRouter.post('/products', (req: AuthenticatedRequest, res) => {
     res.status(400).json({ error: weights.error });
     return;
   }
-  const product = createProduct({
-    createdBy: user.id,
-    // Always today's shared batch: a tab left open overnight would otherwise
-    // keep filing new shots under yesterday's date.
-    batchId: getOrCreateTodaysBatch(user.id).id,
-    cpc,
-    catalogProductId: cpc ? deriveProductIdFromCpc(cpc) : null,
-    itemType: String(body.itemType || ''),
-    purity: String(body.purity || '22kt'),
-    gender: String(body.gender || 'unisex'),
-    size: String(body.size || 'DEFAULT'),
-    grossWeightGrams: String(body.grossWeightGrams || ''),
-    otherWeightGrams: String(body.otherWeightGrams || ''),
-    netWeightGrams: weights.net,
-    name: String(body.name || ''),
-    tags: cleanTags(body.tags),
-    staffNote: cleanStaffNote(body.staffNote),
+  const files: string[] = [];
+  const save = getDb().transaction(() => {
+    const product = createProduct({
+      id: captureId,
+      createdBy: user.id,
+      // Always today's shared batch: a tab left open overnight would otherwise
+      // keep filing new shots under yesterday's date.
+      batchId: getOrCreateTodaysBatch(user.id).id,
+      cpc,
+      catalogProductId: cpc ? deriveProductIdFromCpc(cpc) : null,
+      itemType: String(body.itemType || ''),
+      purity: String(body.purity || '22kt'),
+      gender: String(body.gender || 'unisex'),
+      size: String(body.size || 'DEFAULT'),
+      grossWeightGrams: String(body.grossWeightGrams || ''),
+      otherWeightGrams: String(body.otherWeightGrams || ''),
+      netWeightGrams: weights.net,
+      name: String(body.name || ''),
+      tags: cleanTags(body.tags),
+      staffNote: cleanStaffNote(body.staffNote),
+    });
+    for (const [index, data] of images.entries()) {
+      const saved = saveImage({ productId: product.id, data, kind: index ? 'angle' : 'original', source: 'upload' });
+      files.push(absolutePathFor(saved));
+    }
+    if (images.length) {
+      enqueueJob({ productId: product.id, type: 'enhance', priority: 0, payload: { trigger: 'photo' } });
+      setProductStatus(product.id, 'queued');
+    }
+    return product;
   });
+  let product;
+  try {
+    product = save();
+  } catch (err) {
+    for (const path of files) {
+      try { unlinkSync(path); } catch { /* best effort after rollback */ }
+    }
+    throw err;
+  }
+  if (images.length) void indexProduct(product.id, 'original');
   recordTagsPicked(product.itemType, product.tags);
 
   logEvent('product.created', { productId: product.id, cpc, batchId: product.batchId }, actorFrom(user));

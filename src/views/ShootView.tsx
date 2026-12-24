@@ -119,6 +119,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
   const [extraPhotos, setExtraPhotos] = useState<string[]>([]);
   const [addingExtraPhoto, setAddingExtraPhoto] = useState(false);
 
+  const galleryRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const extraPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const cpcInputRef = useRef<HTMLInputElement | null>(null);
@@ -176,7 +177,10 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
 
   // Accepts a freshly captured photo: downscale, then run the free local
   // quality checks before this ever reaches a paid API call.
+  const captureKey = useRef('');
+  const activePhoto = useRef(0);
   const acceptPhoto = useCallback(async (dataUrl: string, file?: File) => {
+    const ticket = ++activePhoto.current;
     setChecking(true);
     setIssuesAcknowledged(false);
     setPreflightIssues([]);
@@ -185,10 +189,13 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
       // produces 4-8MB frames and nothing downstream benefits from more than
       // 2200px on the long edge.
       const scaled = await downscaleImage(dataUrl, 2200, 0.92);
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(scaled)) throw new Error('Unsupported image');
+      if (ticket !== activePhoto.current) return;
+      captureKey.current = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
       setPhoto(scaled);
       // Has this design been shot already? Information only - never blocks shooting.
       setSimilar([]);
-      api.similarCheck(scaled).then((r) => setSimilar(r.matches)).catch(() => undefined);
+      api.similarCheck(scaled).then((r) => { if (ticket === activePhoto.current) setSimilar(r.matches); }).catch(() => undefined);
 
       const { issues } = await analyzeImageQuality(scaled);
 
@@ -205,12 +212,15 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
         }
       }
 
+      if (ticket !== activePhoto.current) return;
       setPreflightIssues(issues);
       if (issues.length > 0) {
         logClientEvent('preflight_flagged', { codes: issues.map((i) => i.code) });
       }
+    } catch {
+      if (ticket === activePhoto.current) setError('Photo could not be read. Try a JPEG, PNG or WebP file.');
     } finally {
-      setChecking(false);
+      if (ticket === activePhoto.current) setChecking(false);
     }
   }, []);
 
@@ -223,12 +233,15 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
+    reader.onerror = () => setError('Cannot read the photo. Please select it again.');
     reader.onload = () => void acceptPhoto(String(reader.result), file);
     reader.readAsDataURL(file);
     event.target.value = '';
   }, [acceptPhoto]);
 
   const clearPhoto = useCallback(() => {
+    activePhoto.current++;
+    setChecking(false);
     setPhoto(null);
     setSimilar([]);
     setPreflightIssues([]);
@@ -241,11 +254,20 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
     event.target.value = '';
     if (!file) return;
     const reader = new FileReader();
+    setAddingExtraPhoto(true);
+    const ticket = activePhoto.current;
+    reader.onerror = () => {
+      setAddingExtraPhoto(false);
+      setError('Could not read the extra angle. Please select it again.');
+    };
     reader.onload = async () => {
-      setAddingExtraPhoto(true);
       try {
         const scaled = await downscaleImage(String(reader.result), 2200, 0.92);
+        if (ticket !== activePhoto.current) return;
+        if (!/^data:image\/(jpeg|png|webp);base64,/.test(scaled)) throw new Error('Unsupported image');
         setExtraPhotos((prev) => [...prev, scaled].slice(0, MAX_EXTRA_PHOTOS));
+      } catch {
+        setError('Extra angle could not be added. Choose a JPEG, PNG or WebP file.');
       } finally {
         setAddingExtraPhoto(false);
       }
@@ -292,7 +314,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
   const toggleTag = (tag: string) => setChosenTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
 
   const shootingTip = useMemo(() => shootingTipFor(form.itemType), [form.itemType]);
-  const canSubmit = Boolean(photo && form.itemType.trim() && netWeight.ok && !activeDuplicate && !isSubmitting && !isChecking && !needsAcknowledgement);
+  const canSubmit = Boolean(photo && form.itemType.trim() && netWeight.ok && !activeDuplicate && !isSubmitting && !addingExtraPhoto && !isChecking && !needsAcknowledgement);
 
   const handleSubmit = useCallback(async () => {
     if (!photo || !form.itemType.trim()) return;
@@ -300,17 +322,10 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
     setError(null);
 
     try {
-      const { product } = await api.createProduct({ ...form, batchId: batch?.id, tags: chosenTags, staffNote });
-      await api.attachPhoto(product.id, photo, 'upload');
-
-      // Extra photos staff added up front (long piece, detail on the back)
-      // go in as angle photos, same as ones added reactively after an audit
-      // flag - the pipeline treats both the same way. Sequential, not
-      // parallel: they land on the same product record, and skipping one
-      // that fails is better than losing the whole submit over it.
-      for (const extra of extraPhotos) {
-        await api.addAngle(product.id, extra).catch(() => undefined);
-      }
+      await api.submitShoot({
+        ...form, batchId: batch?.id, tags: chosenTags, staffNote,
+        captureKey: captureKey.current, images: [photo, ...extraPhotos],
+      });
 
       // Teach the catalogue about a CPC it did not know, so the next scan of
       // this product auto-fills instead of starting blank.
@@ -330,6 +345,8 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
       setSimilar([]);
       setChosenTags([]);
       setStaffNote('');
+      activePhoto.current++;
+      setChecking(false);
       setPhoto(null);
       setPreflightIssues([]);
       setIssuesAcknowledged(false);
@@ -340,16 +357,16 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
 
       window.setTimeout(() => setJustQueued(null), 4000);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not queue this item.');
+      setError(err instanceof ApiError ? err.message : 'Upload not confirmed. Keep this screen open and retry the same photos.');
     } finally {
       setSubmitting(false);
     }
-  }, [photo, form, batch, lookup, onQueued, extraPhotos]);
+  }, [photo, form, batch, lookup, onQueued, extraPhotos, chosenTags, staffNote]);
 
   const itemTypeOptions = useMemo(() => ITEM_TYPE_SUGGESTIONS, []);
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_380px] gap-6">
       <div className="space-y-5">
         {justQueued && (
           <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-emerald-800 text-sm">
@@ -555,7 +572,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
               )}
             </div>
           ) : (
-            <div className={`grid gap-3 ${IS_SECURE_CONTEXT ? 'sm:grid-cols-2' : ''}`}>
+            <div className={`grid gap-3 ${IS_SECURE_CONTEXT ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -565,6 +582,11 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
                 <span className="text-sm font-medium text-amber-900">Take a photo</span>
               </button>
 
+              <button type="button" onClick={() => galleryRef.current?.click()}
+                className="flex min-h-14 items-center justify-center rounded-xl border-2 border-[#601b31] px-3 py-4 text-sm font-medium text-[#601b31] hover:bg-rose-50">
+                Choose from gallery
+              </button>
+              <input ref={galleryRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp" onChange={handleFile} />
               {IS_SECURE_CONTEXT && (
                 <button
                   type="button"
@@ -604,7 +626,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
                 onChange={(e) => set('cpc', e.target.value)}
                 onBlur={(e) => void runLookup(e.target.value)}
                 placeholder="e.g. 1265L1051"
-                className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
+                className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm focus:ring-2 focus:ring-amber-400 focus:border-amber-400"
               />
               {/* Always offered: without HTTPS there is no live view, but
                   the scanner can still read a photo of the tag. */}
@@ -710,7 +732,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {([
               ['grossWeightGrams', 'Gross (g)'],
               ['otherWeightGrams', 'Other (g)'],
@@ -756,6 +778,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
         >
           {isSubmitting ? 'Saving…' : 'Save and shoot the next one'}
         </button>
+        {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
         {checking && photo && (
           <ShootCheckDialog
             itemType={form.itemType}

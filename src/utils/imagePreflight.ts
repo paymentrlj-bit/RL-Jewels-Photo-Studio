@@ -1,3 +1,4 @@
+import { canvasJpeg } from './canvasJpeg';
 // Owned here rather than in the shared types file: these codes are produced
 // by this module and consumed by whoever calls it, and nothing else needs to
 // know about them.
@@ -24,11 +25,11 @@ export async function downscaleImage(dataUrl: string, maxDim = 2200, quality = 0
     const img = new Image();
     img.onload = () => {
       const { naturalWidth: w, naturalHeight: h } = img;
-      if (w <= maxDim && h <= maxDim) {
+      if (w <= maxDim && h <= maxDim && dataUrl.length < 7900000 && /^data:image\/(jpeg|png|webp);base64,/.test(dataUrl)) {
         resolve(dataUrl);
         return;
       }
-      const scale = maxDim / Math.max(w, h);
+      const scale = Math.min(1, maxDim / Math.max(w, h));
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
@@ -38,7 +39,7 @@ export async function downscaleImage(dataUrl: string, maxDim = 2200, quality = 0
         return;
       }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', quality));
+      canvasJpeg(canvas, quality).then(resolve, () => resolve(dataUrl));
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;

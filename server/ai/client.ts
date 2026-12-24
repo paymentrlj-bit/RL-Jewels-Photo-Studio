@@ -217,7 +217,7 @@ export function isTransientError(err: unknown): boolean {
   // The day's allowance is gone: waiting a minute will not bring it back.
   if (isDailyQuotaError(err)) return false;
   if (/"code":\s*429/.test(message)) return true;
-  if (code === 429 || code === 500 || code === 503 || code === 504) return true;
+  if ([408, 429, 500, 502, 503, 504].includes(Number(code))) return true;
   // AbortController timeouts throw a DOMException/AbortError whose message is
   // just "The operation was aborted" - that's exactly the kind of thing worth
   // retrying (the next attempt may simply be faster), not giving up on.
