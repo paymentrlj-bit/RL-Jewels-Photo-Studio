@@ -184,9 +184,7 @@ export default function App() {
 
   if (checkingSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50">
-        <p className="text-sm text-stone-500">Loading…</p>
-      </div>
+      <div className="studio-boot" role="status"><div className="studio-logo"><img src="/rl-wordmark.png" alt="RL Jewels" fetchPriority="high" /><span className="rlj-loader-logo-mask"><span className="rlj-loader-shine-beam"></span></span></div><span className="studio-line" aria-hidden="true"><i className="rlj-loader-line-bar"></i></span><small>Opening Photo Studio</small></div>
     );
   }
 

@@ -2,7 +2,7 @@
 // file per product.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Archive, CloudUpload, Check, AlertTriangle, Loader2, FolderOpen } from 'lucide-react';
+import { Download, Archive, CloudUpload, Check, AlertTriangle, FolderOpen } from 'lucide-react';
 import { api, ApiError } from '../api';
 import type { Batch } from '../types';
 
@@ -170,7 +170,7 @@ export const ExportView: React.FC<ExportViewProps> = ({ driveConfigured }) => {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-sm text-white hover:bg-amber-700 disabled:opacity-60"
                   >
                     {uploading === batch.id
-                      ? <Loader2 className="w-4 h-4 animate-spin" />
+                      ? <span className="studio-line" aria-hidden="true"><i className="rlj-loader-line-bar" /></span>
                       : <CloudUpload className="w-4 h-4" />}
                     Drive
                   </button>
@@ -190,11 +190,11 @@ export const ExportView: React.FC<ExportViewProps> = ({ driveConfigured }) => {
               >
                 <div className="flex items-center gap-2">
                   {progress.inProgress > 0
-                    ? <Loader2 className="w-4 h-4 animate-spin" />
+                    ? <span className="studio-line" aria-hidden="true"><i className="rlj-loader-line-bar" /></span>
                     : progress.failed > 0 ? <AlertTriangle className="w-4 h-4" /> : <Check className="w-4 h-4" />}
                   <span>
                     {progress.inProgress > 0
-                      ? `Uploading… ${progress.succeeded} of ${progress.total} done`
+                      ? `Drive upload… ${progress.succeeded} of ${progress.total} done`
                       : `${progress.succeeded} uploaded`}
                     {progress.alreadyExported > 0 && `, ${progress.alreadyExported} already in Drive (skipped)`}
                     {progress.failed > 0 && progress.inProgress === 0 && `, ${progress.failed} failed — retry to pick up just the failures`}

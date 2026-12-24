@@ -776,7 +776,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
           disabled={!canSubmit}
           className="min-h-[44px] w-full rounded-xl bg-amber-600 px-6 py-4 font-semibold text-white hover:bg-amber-700 disabled:bg-stone-300 disabled:cursor-not-allowed transition-colors"
         >
-          {isSubmitting ? 'Saving…' : 'Save and shoot the next one'}
+          {isSubmitting ? <span role="status">Uploading photo… <span className="studio-line" aria-hidden="true"><i className="rlj-loader-line-bar" /></span></span> : 'Save and shoot the next one'}
         </button>
         {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
         {checking && photo && (
@@ -904,6 +904,7 @@ const StatusPill: React.FC<{ product: Product }> = ({ product }) => {
   return (
     <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}>
       {product.status === 'processing' && stage ? stage : STATUS_LABELS[product.status]}
+      {product.status === 'processing' && <span className="block leading-none text-center"><span className="studio-line" aria-hidden="true"><i className="rlj-loader-line-bar" /></span></span>}
     </span>
   );
 };
