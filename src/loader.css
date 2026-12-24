@@ -3,7 +3,7 @@
   --rlj-loader-gold: #D4A94E;
   --rlj-loader-duration: 2s;
   --rlj-loader-scale: 1;
-  --rlj-loader-logo-mask: url('/rl-wordmark.png');
+  --rlj-loader-logo-mask: url('/assets/aistudio/RLJ__LOGO_589d4f4d.png');
 }
 
 .rlj-loader-surface {
@@ -20,8 +20,8 @@
 }
 
 .rlj-loader-logo-mask {
-  -webkit-mask-image: var(--rlj-loader-logo-mask, url('/rl-wordmark.png'));
-  mask-image: var(--rlj-loader-logo-mask, url('/rl-wordmark.png'));
+  -webkit-mask-image: var(--rlj-loader-logo-mask, url('/assets/aistudio/RLJ__LOGO_589d4f4d.png'));
+  mask-image: var(--rlj-loader-logo-mask, url('/assets/aistudio/RLJ__LOGO_589d4f4d.png'));
   -webkit-mask-size: contain;
   mask-size: contain;
   -webkit-mask-repeat: no-repeat;
@@ -106,12 +106,79 @@
     background: linear-gradient(90deg, transparent, var(--rlj-loader-gold, #D4A94E), transparent);
   }
 }
-.studio-boot{display:grid;place-content:center;justify-items:center;gap:20px;min-height:100vh;min-height:100dvh;background:var(--rlj-loader-bg)}
-.studio-logo{position:relative;width:clamp(172px,35vw,210px)}
-.studio-logo img{display:block;width:100%;height:auto}
-.studio-logo span{position:absolute;inset:0;overflow:hidden}
-.studio-line{display:inline-block;overflow:hidden;border-radius:8px;background:#e8dbc5;width:42px;height:3px;vertical-align:middle;flex:none}
+      #rlj-boot-loader {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        background: #FCF7EE;
+        z-index: 9999;
+      }
+      #rlj-boot-loader .rlj-boot-logo {
+        position: relative;
+        width: 176px;
+      }
+      #rlj-boot-loader .rlj-boot-logo img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      #rlj-boot-loader .rlj-boot-mask {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        -webkit-mask-image: url("/assets/aistudio/RLJ__LOGO_589d4f4d.png");
+        mask-image: url("/assets/aistudio/RLJ__LOGO_589d4f4d.png");
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+      }
+      #rlj-boot-loader .rlj-boot-shine {
+        position: absolute;
+        inset: -8px 0;
+        background: linear-gradient(90deg, rgba(255,224,146,0) 0%, rgba(212,162,68,0.32) 26%, rgba(255,241,196,0.94) 50%, rgba(212,162,68,0.36) 74%, rgba(255,224,146,0) 100%);
+        animation: rljBootShine 2s cubic-bezier(0.38,0.04,0.22,1) infinite;
+      }
+      #rlj-boot-loader .rlj-boot-track {
+        width: 128px;
+        height: 2px;
+        border-radius: 9999px;
+        background: #E8DBC5;
+        overflow: hidden;
+      }
+      #rlj-boot-loader .rlj-boot-bar {
+        display: block;
+        width: 50%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, rgba(184,135,50,0) 0%, #B88732 24%, #F3D58D 52%, #B88732 78%, rgba(184,135,50,0) 100%);
+        animation: rljBootLine 2s cubic-bezier(0.42,0,0.22,1) infinite;
+      }
+      @keyframes rljBootShine {
+        0% { transform: translate3d(-130%,0,0) skewX(-22deg); }
+        72%, 100% { transform: translate3d(135%,0,0) skewX(-22deg); }
+      }
+      @keyframes rljBootLine {
+        0% { transform: translate3d(-105%,0,0); }
+        100% { transform: translate3d(205%,0,0); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #rlj-boot-loader .rlj-boot-shine { animation: none; opacity: 0; }
+        #rlj-boot-loader .rlj-boot-bar { animation: none; transform: translate3d(50%,0,0); }
+      }
+.studio-line{display:inline-block;overflow:hidden;border-radius:8px;background:#e8dbc5;width:42px;height:3px;vertical-align:middle;flex:none;animation:reveal 0s 160ms backwards}
 .studio-line i{display:block;width:50%;height:100%}
-.studio-boot .studio-line{width:clamp(126px,26vw,152px);height:2px}
+@keyframes reveal{from{visibility:hidden}to{visibility:visible}}
+.boot-reload{animation:reveal 0s 9s backwards;position:absolute;top:calc(50% + 64px);padding:12px 18px;background:#7A0E14;color:white;border-radius:10px}
+@media(prefers-color-scheme:dark){
+ #rlj-boot-loader{background:#120e0d}
+ #rlj-boot-loader .rlj-boot-logo img{filter:brightness(1.18)}
+ #rlj-boot-loader .rlj-boot-track{background:#302621}
+}
 @media(prefers-reduced-motion:reduce){.studio-line i{width:100%}}
-.studio-boot small{font:500 11px system-ui;letter-spacing:.16em;color:#764732;text-transform:uppercase}

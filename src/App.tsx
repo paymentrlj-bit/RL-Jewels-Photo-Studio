@@ -182,11 +182,25 @@ export default function App() {
     setProducts([]);
   }, []);
 
-  if (checkingSession) {
-    return (
-      <div className="studio-boot" role="status"><div className="studio-logo"><img src="/rl-wordmark.png" alt="RL Jewels" fetchPriority="high" /><span className="rlj-loader-logo-mask"><span className="rlj-loader-shine-beam"></span></span></div><span className="studio-line" aria-hidden="true"><i className="rlj-loader-line-bar"></i></span><small>Opening Photo Studio</small></div>
-    );
-  }
+  useEffect(() => {
+    const boot = document.getElementById('rlj-boot-loader');
+    if (!boot) return;
+    const minVisibleMs = 280;
+    const fadeMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
+    const timer = window.setTimeout(() => {
+      if (checkingSession) {
+        setCheckingSession(false);
+        return;
+      }
+      boot.style.pointerEvents = 'none';
+      boot.style.transition = 'opacity ' + fadeMs + 'ms';
+      boot.style.opacity = '0';
+      window.setTimeout(() => boot.remove(), fadeMs);
+    }, checkingSession ? 15000 : Math.max(0, minVisibleMs - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [checkingSession]);
+
+  if (checkingSession) return null;
 
   if (!user) return <LoginView onSignedIn={setUser} aiConfigured={features?.ai ?? true} />;
 

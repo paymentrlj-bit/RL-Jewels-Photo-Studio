@@ -23,7 +23,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
   </head>
   <body>
-    <div id="root"><div class="studio-boot" role="status"><div class="studio-logo"><img src="/rl-wordmark.png" alt="RL Jewels" fetchpriority="high" /><span class="rlj-loader-logo-mask"><span class="rlj-loader-shine-beam"></span></span></div><span class="studio-line" aria-hidden="true"><i class="rlj-loader-line-bar"></i></span><small>Opening Photo Studio</small></div></div>
+      <div id="rlj-boot-loader" role="status" aria-live="polite" aria-label="Loading RL Jewels">
+        <div class="rlj-boot-logo">
+          <img src="/assets/aistudio/RLJ__LOGO_589d4f4d.png" alt="RL Jewels" width="176" height="24" />
+          <span class="rlj-boot-mask" aria-hidden="true"><span class="rlj-boot-shine"></span></span>
+        </div>
+        <div class="rlj-boot-track" aria-hidden="true"><span class="rlj-boot-bar"></span></div>
+        <a href="./" class="boot-reload">Reload Photo Studio</a>
+      </div>
+      <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

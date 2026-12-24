@@ -30,7 +30,8 @@ const hash = createHash('sha256');
 if (fs.existsSync(assetsDir)) {
   // Sorted so the hash is stable across filesystems/build order, not just
   // across identical content.
-  for (const name of fs.readdirSync(assetsDir).sort()) {
+  for (const name of fs.readdirSync(assetsDir, { recursive: true }).map(file => file.split(path.sep).join('/')).sort()) {
+    if (!fs.statSync(path.join(assetsDir, name)).isFile()) continue;
     hash.update(name);
     hash.update(fs.readFileSync(path.join(assetsDir, name)));
   }
