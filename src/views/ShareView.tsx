@@ -155,7 +155,7 @@ const ShareCard: React.FC<{ product: Product; onUpdated: (p: Product) => void }>
 
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white">
-      {photoUrl && <img src={photoUrl} alt={product.name || product.itemType} className="aspect-square w-full bg-stone-50 object-contain" />}
+      {photoUrl && <img loading="lazy" decoding="async" src={photoUrl} alt={product.name || product.itemType} className="aspect-square w-full bg-stone-50 object-contain" />}
       <div className="flex-1 space-y-2 p-4">
         <p className="text-sm font-semibold text-stone-900">{product.name || product.itemType || 'Untitled'}</p>
         <p className="text-xs text-stone-500">{product.cpc || 'No CPC'} · {product.purity} · {product.netWeightGrams || '—'}g</p>

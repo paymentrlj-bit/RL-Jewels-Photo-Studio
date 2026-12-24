@@ -116,6 +116,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [updateReady, forceUpdate]);
 
+  const lastList = useRef<string | undefined>(undefined);
   const latestRequest = useRef(0);
   const refresh = useCallback(async () => {
     if (!user) return;
@@ -126,9 +127,14 @@ export default function App() {
         api.queueStatus(),
       ]);
       if (request !== latestRequest.current) return;
-      setProducts(productData.products);
-      setQueue(queueData.depth);
-      setBlockingIssue(queueData.blockingIssue);
+      // Keep the gallery and camera stable across unchanged polls.
+      const snapshot = JSON.stringify(productData.products);
+      if (lastList.current !== snapshot) {
+        lastList.current = snapshot;
+        setProducts(productData.products);
+      }
+      setQueue(prev => JSON.stringify(prev) === JSON.stringify(queueData.depth) ? prev : queueData.depth);
+      setBlockingIssue(prev => JSON.stringify(prev) === JSON.stringify(queueData.blockingIssue) ? prev : queueData.blockingIssue);
       setError(null);
     } catch (err) {
       if (request !== latestRequest.current) return;
@@ -172,6 +178,7 @@ export default function App() {
   const handleLogout = useCallback(async () => {
     await api.logout().catch(() => undefined);
     setUser(null);
+    lastList.current = undefined;
     setProducts([]);
   }, []);
 

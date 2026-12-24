@@ -393,7 +393,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
             {toRetake.map((product) => (
               <div key={product.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3">
                 {product.originalPhotoId && (
-                  <img src={api.photoUrl(product.originalPhotoId)} alt="" className="h-14 w-14 rounded-lg object-cover bg-stone-100" />
+                  <img loading="lazy" decoding="async" src={api.photoUrl(product.originalPhotoId)} alt="" className="h-14 w-14 rounded-lg object-cover bg-stone-100" />
                 )}
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="text-sm font-medium text-stone-900">{product.cpc || product.itemType}</p>
@@ -413,7 +413,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
             {needsAngle.map((product) => (
               <div key={product.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3">
                 {product.originalPhotoId && (
-                  <img src={api.photoUrl(product.originalPhotoId)} alt="" className="h-14 w-14 rounded-lg object-cover bg-stone-100" />
+                  <img loading="lazy" decoding="async" src={api.photoUrl(product.originalPhotoId)} alt="" className="h-14 w-14 rounded-lg object-cover bg-stone-100" />
                 )}
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="text-sm font-medium text-stone-900">{product.cpc || product.itemType}</p>

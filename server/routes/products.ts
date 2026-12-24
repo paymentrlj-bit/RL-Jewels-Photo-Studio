@@ -95,7 +95,7 @@ function queueDriveExportIfConfigured(productId: string): void {
   if (!isDriveConfigured()) return;
   const waiting = getLatestJobForProduct(productId, 'drive_export');
   if (waiting && (waiting.status === 'queued' || waiting.status === 'running')) return;
-  enqueueJob({ productId, type: 'drive_export', priority: -2, holdMs: 30_000, payload: { mapping: config.erpMapping, trigger: 'approve' } });
+  enqueueJob({ productId, type: 'drive_export', priority: -2, holdMs: 5_000, payload: { mapping: config.erpMapping, trigger: 'approve' } });
 }
 
 export const productsRouter = express.Router();

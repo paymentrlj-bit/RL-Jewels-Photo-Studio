@@ -34,7 +34,7 @@ export async function runDriveExportJob(job: Job, workerId: string): Promise<voi
 
   const copyJob = getLatestJobForProduct(product.id, 'copy');
   if (copyJob && (copyJob.status === 'queued' || copyJob.status === 'running') && Date.now() - Date.parse(job.createdAt) < COPY_WAIT_MS) {
-    holdJob(job.id, 60_000, 'Waiting for the catalogue copy to be written.');
+    holdJob(job.id, 10_000, 'Waiting for the catalogue copy to be written.');
     return;
   }
 
@@ -54,7 +54,7 @@ export async function runDriveExportJob(job: Job, workerId: string): Promise<voi
         cpc: row.cpc,
         itemType: product.itemType,
         gender: product.gender,
-        photoBase64: readImageBuffer(photo).toString('base64'),
+        photo: readImageBuffer(photo),
         photoMimeType: photo.mimeType,
         metadataCsv: rowsToCsv(mapping, [row], { bom: false }),
       },

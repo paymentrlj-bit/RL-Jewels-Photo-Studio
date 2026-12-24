@@ -221,7 +221,7 @@ const ApprovedRow: React.FC<{
   return (
     <div className="rounded-xl border border-stone-200 bg-white p-3">
       <div className="flex items-center gap-3">
-        {photoId && <img src={api.photoUrl(photoId)} alt="" className="h-16 w-16 shrink-0 rounded-lg bg-stone-100 object-contain" />}
+        {photoId && <img loading="lazy" decoding="async" src={api.photoUrl(photoId)} alt="" className="h-16 w-16 shrink-0 rounded-lg bg-stone-100 object-contain" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-stone-900">{product.name || product.itemType || 'Untitled'}</p>
           <p className="truncate text-xs text-stone-500">{product.cpc || 'No CPC'} · {STATUS_LABELS[product.status]}</p>
@@ -286,7 +286,7 @@ const ReviewCard: React.FC<{
         {photos[0] && (
           <figure className="bg-white">
             <button type="button" onClick={() => setViewerAt(0)} aria-label={`View ${photos[0].label} photo full size`} className="block w-full">
-              <img src={photos[0].url} alt={`${photos[0].label} photo`} className="aspect-square w-full object-contain bg-stone-50" />
+              <img loading="lazy" decoding="async" src={photos[0].url} alt={`${photos[0].label} photo`} className="aspect-square w-full object-contain bg-stone-50" />
             </button>
             <figcaption className={`px-2 py-1 text-center text-[11px] uppercase tracking-wide ${isFaithful ? 'text-emerald-700' : 'text-amber-700'}`}>
               {photos[0].label} · tap to view full size
@@ -298,7 +298,7 @@ const ReviewCard: React.FC<{
             {thumbs.map((p) => (
               <figure key={p.url} className="bg-white">
                 <button type="button" onClick={() => setViewerAt(indexOf(p.url))} aria-label={`View ${p.label} photo full size`} className="block w-full">
-                  <img src={p.url} alt={`${p.label} photo`} className={`w-full object-contain bg-stone-50 ${thumbs.length > 1 ? 'aspect-square' : 'aspect-[4/3]'}`} />
+                  <img loading="lazy" decoding="async" src={p.url} alt={`${p.label} photo`} className={`w-full object-contain bg-stone-50 ${thumbs.length > 1 ? 'aspect-square' : 'aspect-[4/3]'}`} />
                 </button>
                 <figcaption className="px-2 py-1 text-center text-[11px] uppercase tracking-wide text-stone-500">{p.label}</figcaption>
               </figure>
@@ -502,7 +502,7 @@ const ProblemRow: React.FC<{
     <div className="rounded-xl border border-stone-200 bg-white p-4">
       <div className="flex flex-wrap items-center gap-4">
         {product.originalPhotoId && (
-          <img src={api.photoUrl(product.originalPhotoId)} alt="" className="h-16 w-16 rounded-lg object-cover bg-stone-100" />
+          <img loading="lazy" decoding="async" src={api.photoUrl(product.originalPhotoId)} alt="" className="h-16 w-16 rounded-lg object-cover bg-stone-100" />
         )}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-stone-900">

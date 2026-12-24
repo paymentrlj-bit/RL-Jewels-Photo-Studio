@@ -87,7 +87,23 @@ export const sharedFolderCache: FolderCache = newFolderCache();
 // sensitive, so the second upload's search for its own exact string never
 // found the first upload's folder. Comparing normalized names here means
 // only a genuinely different name creates a new folder.
-async function findOrCreateFolder(accessToken: string, name: string, parentId: string, cache: FolderCache): Promise<string> {
+const pendingFolders = new WeakMap<FolderCache, Map<string, Promise<string>>>();
+async function findOrCreateFolder(token: string, name: string, parent: string, cache: FolderCache): Promise<string> {
+  const key = parent + '::' + normalizeFolderName(name);
+  let requests = pendingFolders.get(cache);
+  if (!requests) {
+    requests = new Map();
+    pendingFolders.set(cache, requests);
+  }
+  const pending = requests.get(key);
+  if (pending) return pending;
+  const lookup = resolveFolder(token, name, parent, cache);
+  requests.set(key, lookup);
+  try { return await lookup; }
+  finally { requests.delete(key); }
+}
+
+async function resolveFolder(accessToken: string, name: string, parentId: string, cache: FolderCache): Promise<string> {
   const target = normalizeFolderName(name);
   const cacheKey = `${parentId}::${target}`;
   const cached = cache.get(cacheKey);
@@ -221,9 +237,13 @@ export async function uploadFile(
   mimeType: string,
   content: Buffer | string
 ): Promise<string> {
+  return writeFile(accessToken, folderId, filename, mimeType, content, await findFileId(accessToken, folderId, filename));
+}
+
+async function writeFile(accessToken: string, folderId: string, filename: string, mimeType: string,
+  content: Buffer | string, existingId: string | null): Promise<string> {
   const boundary = `rlj-${Date.now()}`;
   // A PATCH may not re-send parents; a create must.
-  const existingId = await findFileId(accessToken, folderId, filename);
   const metadata = JSON.stringify(existingId ? { name: filename } : { name: filename, parents: [folderId] });
   const bodyContent = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
 
@@ -260,7 +280,7 @@ export interface DriveExportInput {
   cpc: string;
   itemType: string;
   gender: string;
-  photoBase64: string; // data URL
+  photo: Buffer;
   photoMimeType: string;
   metadataCsv: string;
 }
@@ -277,20 +297,25 @@ export async function exportProductToDrive(
   const accessToken = await getAccessToken();
   const categoryFolderId = await findOrCreateFolderPath(accessToken, driveFolderSegments(input.itemType, input.gender), rootFolderId, folderCache);
 
-  const match = input.photoBase64.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,(.+)$/);
-  const mimeType = match ? match[1] : input.photoMimeType || 'image/jpeg';
-  const cleanBase64 = match ? match[2] : input.photoBase64;
+  const mimeType = input.photoMimeType || 'image/jpeg';
   const ext = mimeType.includes('png') ? 'png' : 'jpg';
 
-  const photoLink = await uploadFile(
-    accessToken,
-    categoryFolderId,
-    `${input.cpc}_photo.${ext}`,
-    mimeType,
-    Buffer.from(cleanBase64, 'base64')
-  );
-  await uploadFile(accessToken, categoryFolderId, `${input.cpc}_data.csv`, 'text/csv', input.metadataCsv);
+  const photoLink = await writePair(accessToken, categoryFolderId, input, mimeType, ext);
 
   const folderLink = `https://drive.google.com/drive/folders/${categoryFolderId}`;
   return { folderLink, photoLink };
+}
+
+
+// Overlap only reads. A failed photo must never publish a new CSV.
+export async function writePair(token: string, folder: string, input: DriveExportInput, mimeType: string, ext: string) {
+  const image = input.cpc + '_photo.' + ext;
+  const csv = input.cpc + '_data.csv';
+  const [photoId, csvId] = await Promise.all([
+    findFileId(token, folder, image),
+    findFileId(token, folder, csv),
+  ]);
+  const link = await writeFile(token, folder, image, mimeType, input.photo, photoId);
+  await writeFile(token, folder, csv, 'text/csv', input.metadataCsv, csvId);
+  return link;
 }
