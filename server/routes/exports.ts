@@ -15,6 +15,7 @@ import { rowFor, type ExportRow } from '../export/fields';
 import { buildCsv, buildProductJsonLd, rowsToCsv } from '../export/csv';
 import { allMappings, getMapping } from '../export/mappings';
 import { enqueueJob, getLatestJobForProduct } from '../queue/jobs';
+import { needsDriveReupload } from '../queue/driveExportWorker';
 
 export const exportRouter = express.Router();
 exportRouter.use('/export', requireAuth);
@@ -94,12 +95,25 @@ exportRouter.get('/export/batch/:batchId/zip', async (req: AuthenticatedRequest,
   const zip = new JSZip();
   const rows: ExportRow[] = [];
   let missingPhotos = 0;
+  // Two pieces can share a CPC (a typo, or the same design shot twice). A
+  // repeated name inside a ZIP replaces the earlier file, so later ones get
+  // _2, _3... and the CSV row points at the name actually in the ZIP.
+  const usedNames = new Set<string>();
 
   for (const product of products) {
     const row = rowFor(product);
+    const photo = getLatestPhoto(product.id, 'processed') || getLatestPhoto(product.id, 'original');
+    if (row.photoFilename) {
+      const dot = row.photoFilename.lastIndexOf('.');
+      const stem = dot > 0 ? row.photoFilename.slice(0, dot) : row.photoFilename;
+      const ext = dot > 0 ? row.photoFilename.slice(dot) : '';
+      let name = row.photoFilename;
+      for (let n = 2; usedNames.has(name.toLowerCase()); n++) name = `${stem}_${n}${ext}`;
+      usedNames.add(name.toLowerCase());
+      row.photoFilename = name;
+    }
     rows.push(row);
 
-    const photo = getLatestPhoto(product.id, 'processed') || getLatestPhoto(product.id, 'original');
     if (photo && imageExists(photo)) {
       zip.file(`photos/${row.photoFilename}`, readImageBuffer(photo));
     } else {
@@ -188,11 +202,11 @@ exportRouter.post('/export/batch/:batchId/drive', (req: AuthenticatedRequest, re
   // first. A product whose last drive_export job FAILED is fair game again:
   // that's the retry.
   const toUpload = products.filter((p) => {
-    if (p.status === 'exported') return false;
+    if (p.status === 'exported' && !needsDriveReupload(p)) return false;
     const job = getLatestJobForProduct(p.id, 'drive_export');
     return !job || (job.status !== 'queued' && job.status !== 'running');
   });
-  const alreadyExported = products.filter((p) => p.status === 'exported').length;
+  const alreadyExported = products.filter((p) => p.status === 'exported' && !needsDriveReupload(p)).length;
 
   const mappingId = String(req.body?.mapping || config.erpMapping);
   for (const product of toUpload) {
@@ -234,7 +248,7 @@ exportRouter.get('/export/batch/:batchId/drive-status', (req, res) => {
   const failures: { cpc: string; error: string }[] = [];
 
   for (const product of products) {
-    if (product.status === 'exported') {
+    if (product.status === 'exported' && !needsDriveReupload(product)) {
       succeeded++;
       const job = getLatestJobForProduct(product.id, 'drive_export');
       results.push({ cpc: product.cpc, photoLink: String(job?.result?.photoLink || '') });

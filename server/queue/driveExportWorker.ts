@@ -7,7 +7,9 @@ import { getProduct, setProductStatus } from '../db/products';
 import { getLatestPhoto, readImageBuffer, imageExists } from '../storage/images';
 import { getMapping } from '../export/mappings';
 import { rowsToCsv } from '../export/csv';
-import { rowFor } from '../export/fields';
+import { rowFor, exportFileBase } from '../export/fields';
+import { getDb } from '../db';
+import type { Product } from '../db/products';
 import { exportProductToDrive, sharedFolderCache } from '../integrations/drive';
 import { debugDetail } from '../ai/client';
 import { logEvent } from '../logging';
@@ -16,6 +18,23 @@ import { completeJob, failJob, getLatestJobForProduct, holdJob, type Job } from 
 // The catalogue copy is written after approval, and it is part of the CSV that
 // goes to Drive. An automatic upload waits for it, but never longer than this.
 const COPY_WAIT_MS = 15 * 60 * 1000;
+
+/**
+ * A piece without a CPC that was "exported" before unique file names landed
+ * was written over the same RLJ-UNKNOWN file as every other such piece, so
+ * its photo is not really in Drive. No successful upload of it recorded a
+ * fileBase; those are uploaded again under their own name.
+ */
+export function needsDriveReupload(product: Pick<Product, 'id' | 'cpc' | 'status'>): boolean {
+  if (product.status !== 'exported' || product.cpc.trim()) return false;
+  const row = getDb()
+    .prepare(
+      `SELECT 1 FROM jobs WHERE product_id = ? AND type = 'drive_export' AND status = 'succeeded'
+         AND result LIKE '%"fileBase"%' LIMIT 1`
+    )
+    .get(product.id);
+  return !row;
+}
 
 export async function runDriveExportJob(job: Job, workerId: string): Promise<void> {
   const product = getProduct(job.productId);
@@ -27,7 +46,7 @@ export async function runDriveExportJob(job: Job, workerId: string): Promise<voi
   // Already uploaded by an earlier job (e.g. this one's a stale duplicate
   // enqueued before the skip-if-exported check landed) - nothing to do, and
   // definitely not a failure.
-  if (product.status === 'exported') {
+  if (product.status === 'exported' && !needsDriveReupload(product)) {
     completeJob(job.id, 'succeeded', { note: 'Already exported.' });
     return;
   }
@@ -47,11 +66,13 @@ export async function runDriveExportJob(job: Job, workerId: string): Promise<voi
   const mappingId = String((job.payload as { mapping?: string }).mapping || '');
   const mapping = getMapping(mappingId);
   const row = rowFor(product);
+  const fileBase = exportFileBase(product);
 
   try {
     const result = await exportProductToDrive(
       {
-        cpc: row.cpc,
+        // Used only for the file names in Drive - see exportFileBase.
+        cpc: fileBase,
         itemType: product.itemType,
         gender: product.gender,
         photo: readImageBuffer(photo),
@@ -61,7 +82,7 @@ export async function runDriveExportJob(job: Job, workerId: string): Promise<voi
       sharedFolderCache
     );
     setProductStatus(product.id, 'exported');
-    completeJob(job.id, 'succeeded', { photoLink: result.photoLink, folderLink: result.folderLink });
+    completeJob(job.id, 'succeeded', { photoLink: result.photoLink, folderLink: result.folderLink, fileBase });
     logEvent('export.drive_item', {
       productId: product.id,
       cpc: row.cpc,

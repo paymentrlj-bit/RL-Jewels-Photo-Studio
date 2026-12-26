@@ -37,6 +37,19 @@ export type ExportField = (typeof EXPORT_FIELDS)[number];
 
 export type ExportRow = Record<ExportField, string>;
 
+/**
+ * The base of every exported file name for one product (ZIP photo, Drive
+ * photo + CSV). Normally the CPC. A piece saved without a CPC used to fall
+ * back to "RLJ-UNKNOWN" for ALL of them, so every such photo had the same
+ * name: the ZIP kept only one image, and Drive overwrote one file again and
+ * again instead of adding new ones. The product id keeps each one unique.
+ */
+export function exportFileBase(product: Pick<Product, 'id' | 'cpc'>): string {
+  const cpc = product.cpc.trim();
+  if (cpc) return cpc.replace(/[\\/:*?"<>|]+/g, '_');
+  return `RLJ-NOCPC-${product.id}`;
+}
+
 export function buildExportRow(input: {
   product: Product;
   staffName: string;
@@ -45,6 +58,7 @@ export function buildExportRow(input: {
 }): ExportRow {
   const { product } = input;
   const cpc = product.cpc.trim() || 'RLJ-UNKNOWN';
+  const fileBase = exportFileBase(product);
 
   return {
     cpc,
@@ -65,7 +79,7 @@ export function buildExportRow(input: {
     grossWeight: product.grossWeightGrams || '0.000',
     otherWeight: product.otherWeightGrams || '0.000',
     netWeight: product.netWeightGrams || product.grossWeightGrams || '0.000',
-    photoFilename: input.photoFilename || `${cpc}_photo.jpg`,
+    photoFilename: input.photoFilename || `${fileBase}_photo.jpg`,
     staffName: input.staffName,
     status: product.status.toUpperCase(),
     createdAt: product.createdAt,
@@ -86,12 +100,12 @@ export function rowFor(product: Product): ExportRow {
   const creator = findUserById(product.createdBy);
   const batch = product.batchId ? getBatch(product.batchId) : null;
   const photo = getLatestPhoto(product.id, 'processed') || getLatestPhoto(product.id, 'original');
-  const cpc = product.cpc.trim() || 'RLJ-UNKNOWN';
+  const fileBase = exportFileBase(product);
 
   return buildExportRow({
     product,
     staffName: creator?.displayName || creator?.username || 'Unknown',
     batchName: batch?.name,
-    photoFilename: photo ? `${cpc}_photo.${extensionForMime(photo.mimeType)}` : '',
+    photoFilename: photo ? `${fileBase}_photo.${extensionForMime(photo.mimeType)}` : '',
   });
 }

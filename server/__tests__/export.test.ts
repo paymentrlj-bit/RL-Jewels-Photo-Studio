@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { escapeCsvValue, rowsToCsv, buildProductJsonLd } from '../export/csv';
 import { validateMapping, applyMapping, type ErpMapping } from '../export/mappings';
-import { buildExportRow, EXPORT_FIELDS } from '../export/fields';
+import { buildExportRow, exportFileBase, EXPORT_FIELDS } from '../export/fields';
 import type { Product } from '../db/products';
 
 const mapping: ErpMapping = {
@@ -96,6 +96,14 @@ describe('buildExportRow', () => {
   it('substitutes a placeholder CPC rather than exporting an empty key', () => {
     const row = buildExportRow({ product: makeProduct({ cpc: '   ' }), staffName: 'Anil' });
     expect(row.cpc).toBe('RLJ-UNKNOWN');
+  });
+
+  it('gives every piece without a CPC its own photo file name', () => {
+    const a = buildExportRow({ product: makeProduct({ id: 'prd_a', cpc: '' }), staffName: 'Anil' });
+    const b = buildExportRow({ product: makeProduct({ id: 'prd_b', cpc: '' }), staffName: 'Anil' });
+    expect(a.photoFilename).not.toBe(b.photoFilename);
+    expect(exportFileBase(makeProduct({ id: 'prd_a', cpc: '' }))).toBe('RLJ-NOCPC-prd_a');
+    expect(exportFileBase(makeProduct({ cpc: ' 1265L1051 ' }))).toBe('1265L1051');
   });
 
   it('populates every declared export field', () => {
