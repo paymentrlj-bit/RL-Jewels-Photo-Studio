@@ -23,9 +23,39 @@ export interface PieceIdentity {
   /** Short design tags the AI saw ("patti", "meena"), learned into the category's tag list on approval. */
   tags: string[];
   confidence: 'high' | 'medium' | 'low';
+  /**
+   * Overall size in cm, read off the 1 cm grid of the green A3 cutting mat the
+   * studio shoots on. Null when the photo is not on the mat (nothing to measure
+   * against) or the model gave a value no piece on a 45 x 30 cm mat could have.
+   */
+  measuredCm?: { length: number; width: number } | null;
 }
 
 const IDENTITY_TIMEOUT_MS = 30_000;
+
+/** The mat is 45 x 30 cm: nothing lying on it can measure more, or less than a few mm. */
+const MAT_LONG_SIDE_CM = 45;
+const MIN_MEASURE_CM = 0.3;
+
+function cm(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n < MIN_MEASURE_CM || n > MAT_LONG_SIDE_CM) return null;
+  return Math.round(n * 10) / 10;
+}
+
+export function parseMeasurement(raw: Record<string, unknown>): PieceIdentity['measuredCm'] {
+  if (raw.onCuttingMat !== true) return null;
+  const a = cm(raw.lengthCm);
+  const b = cm(raw.widthCm);
+  if (a === null || b === null) return null;
+  // Length is always the longer side.
+  return { length: Math.max(a, b), width: Math.min(a, b) };
+}
+
+/** "4.2 x 1.8 cm", or '' when nothing was measured. */
+export function formatMeasuredSize(m: PieceIdentity['measuredCm']): string {
+  return m ? `${m.length} x ${m.width} cm` : '';
+}
 
 export function parseIdentity(raw: unknown): PieceIdentity | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -41,6 +71,7 @@ export function parseIdentity(raw: unknown): PieceIdentity | null {
     hasBlackBeads: o.hasBlackBeads === true,
     tags: cleanTags(o.tags),
     confidence,
+    measuredCm: parseMeasurement(o),
   };
 }
 
@@ -64,8 +95,10 @@ Pick the family:
 
 A long strand of beads and flat gold pieces hanging in a long loop is a neckpiece or mangalsutra, never earrings, however it is laid out on the counter.
 
+The studio usually lays the piece on a GREEN A3 CUTTING MAT (45 x 30 cm) and shoots straight down. Its white grid squares are exactly 1 cm (every 5th line is thicker), with cm numbers along the edges, diagonal angle lines and small circle/square templates in one corner - all of that is the mat, not the jewellery. If the piece lies on that mat, measure it against the grid: count the 1 cm squares the piece spans, using fractions of a square, along its longest dimension (lengthCm) and across it at the widest point (widthCm), to 0.1 cm. Measure the whole piece as it lies, including any chain or drop; for a pair of earrings measure ONE earring. If the camera was a little tilted, use the nearby grid squares under the piece as the scale. If the piece is not on the mat, set onCuttingMat to false and both sizes to null - never guess a size.
+
 Respond ONLY as JSON:
-{"family": "earring|neckpiece|mangalsutra|ring|wrist|nose|other", "description": string, "pieceCount": number, "hasBlackBeads": boolean, "tags": string[], "confidence": "high|medium|low"}
+{"family": "earring|neckpiece|mangalsutra|ring|wrist|nose|other", "description": string, "pieceCount": number, "hasBlackBeads": boolean, "tags": string[], "confidence": "high|medium|low", "onCuttingMat": boolean, "lengthCm": number | null, "widthCm": number | null}
 - description: one short line naming what it is and its main parts.
 - pieceCount: how many separate physical pieces are in the photo (a pair of earrings is 2; one necklace is 1).
 - tags: up to 6 short design tags (1-3 words, lowercase) for features actually visible, in the trade's own words, e.g. "patti", "black beads", "meena", "pearl drops", "flat links", "peacock". Only what you can see.

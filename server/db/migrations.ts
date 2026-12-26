@@ -313,6 +313,15 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE products ADD COLUMN extra_tries INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 12,
+    name: 'size measured off the cutting mat',
+    up: `
+      -- "4.2 x 1.8 cm", read by the AI off the 1 cm grid of the green A3 cutting
+      -- mat the studio shoots on. '' when the photo was not on the mat.
+      ALTER TABLE products ADD COLUMN measured_size TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export function runMigrations(db: BetterSqlite3.Database): void {

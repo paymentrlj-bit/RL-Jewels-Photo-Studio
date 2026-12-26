@@ -46,7 +46,7 @@ import {
   type SegmentationResult,
 } from '../ai/operations';
 import { buildOutputFramingBlock, buildNaturalArrangementBlock } from '../ai/prompts';
-import { identifyPiece, compareIdentity, type PieceIdentity, type IdentityVerdict } from '../ai/identity';
+import { identifyPiece, compareIdentity, formatMeasuredSize, type PieceIdentity, type IdentityVerdict } from '../ai/identity';
 import {
   analyzeDetail,
   cropDetailRegions,
@@ -88,6 +88,7 @@ import {
   recordAuditResult,
   recordRisk,
   recordAiTags,
+  recordMeasuredSize,
   applyGeneratedCopy,
   bumpAiRuns,
 } from '../db/products';
@@ -756,6 +757,14 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
   detailInventoryUsed = Boolean(detail);
   identity = identityFound;
   if (identity && identity.tags.length > 0) recordAiTags(product.id, identity.tags);
+  // Shot on the cutting mat: keep the size read off its 1 cm grid on the
+  // product (shown in Review, exported in the CSV), and tell the render its
+  // true proportions. A cached answer from before this existed has no size.
+  const measuredSize = formatMeasuredSize(identity?.measuredCm ?? null);
+  if (measuredSize) {
+    recordMeasuredSize(product.id, measuredSize);
+    contextBlock += `\nMeasured on the cutting mat's 1 cm grid: the piece is about ${measuredSize} (length x width). Keep exactly this length-to-width ratio.`;
+  }
   identityVerdict = compareIdentity(product.itemType, identity);
   if (identityVerdict.status === 'mismatch' && identity) {
     // Staff chose to process anyway: the form's category is probably wrong, so

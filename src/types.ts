@@ -45,6 +45,8 @@ export interface Product {
   purity: string;
   gender: string;
   size: string;
+  /** "4.2 x 1.8 cm" measured off the cutting mat, or '' (older servers send nothing). */
+  measuredSize?: string;
   grossWeightGrams: string;
   otherWeightGrams: string;
   netWeightGrams: string;

@@ -311,7 +311,7 @@ const ReviewCard: React.FC<{
       <div className="flex-1 space-y-2 p-4">
         <p className="text-sm font-semibold text-stone-900">{product.name || product.itemType || 'Untitled'}</p>
         <p className="text-xs text-stone-500">
-          {product.cpc || 'No CPC'} · {product.purity} · {product.netWeightGrams || '—'}g · {product.staffName}
+          {product.cpc || 'No CPC'} · {product.purity} · {product.netWeightGrams || '—'}g{product.measuredSize ? ` · ${product.measuredSize}` : ''} · {product.staffName}
         </p>
 
         {(product.riskTier === 'high' || product.riskTier === 'medium') && (

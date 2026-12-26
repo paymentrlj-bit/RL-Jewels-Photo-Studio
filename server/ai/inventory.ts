@@ -359,7 +359,7 @@ Rules:
 - If part of a group is hidden (behind a finger, a tag, the other earring, or out of frame), set countConfidence to "low" and say what is hidden in "arrangement", rather than guessing the hidden part.
 - Record colour and material exactly as seen: black beads are black beads, enamel is enamel (name its colours), white stones are white stones - never describe any of them as plain gold.
 - Record shape exactly: a flat disc with a carved centre is not a ball; an open filigree bail is not a solid carved bail.
-- Ignore price tags, display stands, hands, the background and hallmark stamps (e.g. 916) - do not list any of them. A ruler or measuring scale, if present, is a measuring aid: record what it measures under referenceScale, never as part of the piece.
+- Ignore price tags, display stands, hands, the background and hallmark stamps (e.g. 916) - do not list any of them. A ruler or measuring scale, if present, is a measuring aid: record what it measures under referenceScale, never as part of the piece. The studio usually shoots on a green A3 cutting mat (45 x 30 cm) with a white 1 cm grid, cm numbers, diagonal angle lines and small circle/square templates printed on it: all of that is background - never count a grid line, angle line or template circle as a chain, wire or bead. The mat IS a reference scale: set referenceScale.present to true and, counting 1 cm grid squares, record the piece's overall length and width in cm (e.g. "overall 4.2 cm long x 1.8 cm wide; drop 2.5 cm").
 
 Respond ONLY as JSON:
 {

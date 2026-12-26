@@ -81,6 +81,8 @@ export interface Product {
   aiRuns: number;
   /** Tries an admin allowed on top of MAX_AI_TRIES. */
   extraTries: number;
+  /** "4.2 x 1.8 cm" measured off the cutting mat's 1 cm grid, or '' when not measured. */
+  measuredSize: string;
 }
 
 interface ProductRow {
@@ -128,6 +130,7 @@ interface ProductRow {
   archived_note: string;
   ai_runs: number;
   extra_tries: number;
+  measured_size?: string;
 }
 
 function parseStringArray(json: string | null): string[] {
@@ -193,6 +196,7 @@ function toProduct(row: ProductRow): Product {
     archivedNote: row.archived_note ?? '',
     aiRuns: row.ai_runs ?? 0,
     extraTries: row.extra_tries ?? 0,
+    measuredSize: row.measured_size ?? '',
   };
 }
 
@@ -214,6 +218,7 @@ const EDITABLE_COLUMNS: Record<string, string> = {
   purity: 'purity',
   gender: 'gender',
   size: 'size',
+  measuredSize: 'measured_size',
   grossWeightGrams: 'gross_weight_grams',
   otherWeightGrams: 'other_weight_grams',
   netWeightGrams: 'net_weight_grams',
@@ -377,6 +382,12 @@ export function recordAuditResult(
 
 export function recordAiTags(id: string, tags: string[]): void {
   getDb().prepare('UPDATE products SET ai_tags = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(tags), nowIso(), id);
+}
+
+/** Size measured off the cutting mat. An empty value never wipes out an earlier measurement. */
+export function recordMeasuredSize(id: string, size: string): void {
+  if (!size) return;
+  getDb().prepare('UPDATE products SET measured_size = ?, updated_at = ? WHERE id = ?').run(size, nowIso(), id);
 }
 
 export function recordRisk(id: string, risk: { score: number; tier: string; reasons: string[] }): void {

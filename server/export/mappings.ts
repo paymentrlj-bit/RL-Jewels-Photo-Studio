@@ -75,6 +75,7 @@ const GENERIC_MAPPING: ErpMapping = {
     { header: 'gold_purity', field: 'purity' },
     { header: 'gender_category', field: 'gender' },
     { header: 'size', field: 'size' },
+    { header: 'measured_size_cm', field: 'measuredSize' },
     { header: 'gross_weight_grams', field: 'grossWeight' },
     { header: 'other_weight_grams', field: 'otherWeight' },
     { header: 'net_weight_grams', field: 'netWeight' },

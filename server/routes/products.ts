@@ -362,7 +362,7 @@ productsRouter.patch('/products/:id', (req: AuthenticatedRequest, res) => {
   const fields: Record<string, unknown> = {};
   for (const key of [
     'cpc', 'name', 'description', 'seoMetaTitle', 'seoMetaDescription', 'seoKeywords',
-    'imageAltText', 'urlSlug', 'itemType', 'purity', 'gender', 'size',
+    'imageAltText', 'urlSlug', 'itemType', 'purity', 'gender', 'size', 'measuredSize',
     'grossWeightGrams', 'otherWeightGrams', 'reviewNote',
   ]) {
     if (key in body) fields[key] = String(body[key] ?? '');
