@@ -61,6 +61,9 @@ function cpcFromFilename(name: string): string | null {
 }
 
 function productForCpc(cpc: string) {
+  // A piece without a CPC is uploaded as "RLJ-NOCPC-<product id>".
+  const noCpc = /^RLJ-NOCPC-(.+)$/i.exec(cpc.trim());
+  if (noCpc) return getProduct(noCpc[1], { includeArchived: true });
   const row = getDb()
     .prepare('SELECT id FROM products WHERE UPPER(TRIM(cpc)) = ? ORDER BY updated_at DESC LIMIT 1')
     .get(cpc.trim().toUpperCase()) as { id: string } | undefined;
@@ -101,7 +104,7 @@ async function run(dryRun: boolean, actor?: string): Promise<void> {
       const product = cpc ? productForCpc(cpc) : null;
       if (!product) { report.unknownFiles++; continue; }
 
-      const target = driveFolderSegments(product.itemType, product.gender);
+      const target = driveFolderSegments(product.itemType, product.gender, product.purity);
       if (norm(target) === norm(folder.path)) { report.alreadyRight++; continue; }
 
       report.toMove++;

@@ -75,4 +75,10 @@ describe('driveFolderSegments', () => {
   it('a blank item type falls back cleanly', () => {
     expect(driveFolderSegments('', "women's")).toEqual(['Uncategorized']);
   });
+
+  it('24kt pieces go under their own top-level folder, same layout inside', () => {
+    expect(driveFolderSegments('Cocktail Ring', "women's", '24kt')).toEqual(['24KT Gold', 'Ring', "Women's"]);
+    expect(driveFolderSegments('Cocktail Ring', "women's", '22kt')).toEqual(['Ring', "Women's"]);
+    expect(driveFolderSegments('Vati Mangalsutra', "women's", '24 KT')).toEqual(['24KT Gold', 'Mangalsutra']);
+  });
 });

@@ -176,9 +176,19 @@ const GENDER_LABELS: Record<string, string> = {
  * are distinct enough on their own that a department wrapper would only ever
  * contain that one folder.
  */
-export function driveFolderSegments(itemType: string, gender: string): string[] {
+// 24kt pieces are a different line from the 22kt/18kt jewellery, so they get
+// their own top-level folder, with the same category layout inside it.
+export const PURITY_24KT_FOLDER = '24KT Gold';
+
+export function is24kt(purity: string | null | undefined): boolean {
+  return /^\s*24\s*k/i.test(purity || '');
+}
+
+export function driveFolderSegments(itemType: string, gender: string, purity = ''): string[] {
   const category = resolveCategory(itemType);
   const segments: string[] = [];
+
+  if (is24kt(purity)) segments.push(PURITY_24KT_FOLDER);
 
   const group = category ? groupFor(itemType) : null;
   if (group) segments.push(group);
@@ -280,6 +290,8 @@ export interface DriveExportInput {
   cpc: string;
   itemType: string;
   gender: string;
+  /** 24kt goes to its own top-level folder - see driveFolderSegments. */
+  purity?: string;
   photo: Buffer;
   photoMimeType: string;
   metadataCsv: string;
@@ -295,7 +307,7 @@ export async function exportProductToDrive(
   if (!rootFolderId) throw new Error('GOOGLE_DRIVE_ROOT_FOLDER_ID is not configured.');
 
   const accessToken = await getAccessToken();
-  const categoryFolderId = await findOrCreateFolderPath(accessToken, driveFolderSegments(input.itemType, input.gender), rootFolderId, folderCache);
+  const categoryFolderId = await findOrCreateFolderPath(accessToken, driveFolderSegments(input.itemType, input.gender, input.purity), rootFolderId, folderCache);
 
   const mimeType = input.photoMimeType || 'image/jpeg';
   const ext = mimeType.includes('png') ? 'png' : 'jpg';

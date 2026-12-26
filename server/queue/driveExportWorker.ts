@@ -75,6 +75,7 @@ export async function runDriveExportJob(job: Job, workerId: string): Promise<voi
         cpc: fileBase,
         itemType: product.itemType,
         gender: product.gender,
+        purity: product.purity,
         photo: readImageBuffer(photo),
         photoMimeType: photo.mimeType,
         metadataCsv: rowsToCsv(mapping, [row], { bom: false }),
