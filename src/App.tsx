@@ -230,6 +230,8 @@ export default function App() {
 
   const signedIn = (next: SessionUser) => {
     setAdminSignIn(false);
+    // An admin may have just ended maintenance on a staff phone: the next person must not land on a tab they cannot open.
+    setTab('shoot');
     setUser(next);
   };
   const maintenanceScreen = (
