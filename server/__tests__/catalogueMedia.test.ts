@@ -325,6 +325,13 @@ describe('what the AI is told', () => {
   it('builds product-only angle prompts with identity lock and white framing, never a model', () => {
     for (const itemType of CATEGORY_TYPES) {
       const plan = cataloguePlanFor(itemType);
+      for (const view of [...plan.views, plan.closeUp]) {
+        const prompt = buildAnglePrompt({ product: product(itemType), sources, view });
+        expect(prompt).toContain(view.instruction);
+        expect(prompt).toContain('Product only');
+        expect(prompt).toContain('actual metal tone');
+        expect(prompt).toContain(view === plan.closeUp || view.code.endsWith('_clasp') ? 'Centre the requested detail' : 'Keep the complete piece');
+      }
       const text = buildAnglePrompt({ product: product(itemType), sources, view: plan.views[0] });
       expect(text).toContain('IDENTITY LOCK');
       expect(text).toContain('Pure white background');

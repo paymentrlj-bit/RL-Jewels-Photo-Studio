@@ -30,6 +30,8 @@ RUN npm prune --omit=dev
 FROM node:22-bookworm-slim AS runtime
 
 ENV NODE_ENV=production
+# Managers explicitly request each catalogue job. Override with off to disable.
+ENV CATALOGUE_MEDIA=live
 # Everything persistent lives here, and this is the path to mount a volume at.
 ENV DATA_DIR=/data
 
