@@ -1,6 +1,6 @@
-// Website catalogue: three product photos, then one worn by a model.
-// Each one is approved by a person before the next step opens, and the cost is
-// written next to every button that spends money. The server decides what is
+// Website catalogue: three product angle photos per piece.
+// Each photo is approved by a person before the piece is complete, and the cost
+// is written next to every button that spends money. The server decides what is
 // allowed (server/db/catalogueMedia.ts); this screen only shows it.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -68,11 +68,10 @@ export const CatalogueView: React.FC = () => {
 // ---------------------------------------------------------------------------
 
 function progressOf(p: CatalogueRow): string {
-  if (p.modelApproved) return 'Complete';
+  if (p.complete) return 'Complete';
   if (p.toReview) return `${p.toReview} to check`;
   if (p.busy) return 'Being made';
   if (p.needs) return p.needs;
-  if (p.approvedPhotos === 3) return 'Photos approved. Model photo is next.';
   return `${p.approvedPhotos} of 3 photos approved`;
 }
 
@@ -92,7 +91,7 @@ const PieceList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold text-stone-900">Website catalogue</h1>
-          <p className="text-sm text-stone-600">Pieces you have approved in Review.</p>
+          <p className="text-sm text-stone-600">Three product angle photos for pieces you have approved in Review.</p>
         </div>
         <label className="relative w-full sm:w-72">
           <span className="sr-only">Find a piece</span>
@@ -118,7 +117,7 @@ const PieceList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-stone-900">{p.itemType || 'Piece'}</span>
                     <span className="block truncate text-xs text-stone-500">{p.cpc || 'No CPC'}</span>
-                    <span className={`mt-0.5 line-clamp-2 block text-xs font-medium ${p.modelApproved ? 'text-emerald-700' : p.toReview || p.needs ? 'text-amber-800' : 'text-stone-600'}`}>{progressOf(p)}</span>
+                    <span className={`mt-0.5 line-clamp-2 block text-xs font-medium ${p.complete ? 'text-emerald-700' : p.toReview || p.needs ? 'text-amber-800' : 'text-stone-600'}`}>{progressOf(p)}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-stone-400" />
                 </button>
@@ -151,7 +150,6 @@ interface Ctx {
 const Piece: React.FC<{ id: string; onBack: () => void }> = ({ id, onBack }) => {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [chosen, setChosen] = useState<number | null>(null);
   const [viewer, setViewer] = useState<{ photos: ViewerPhoto[]; start: number } | null>(null);
   const load = useCallback(async () => (await api.catalogue(id)).catalogue, [id]);
   const [piece, setPiece] = usePolled(load, setError);
@@ -176,17 +174,6 @@ const Piece: React.FC<{ id: string; onBack: () => void }> = ({ id, onBack }) => 
   if (!piece) return <section>{back}<Problem message={error} onClose={() => setError(null)} /><p className="py-12 text-center text-sm text-stone-500">Loading…</p></section>;
 
   const approved = piece.missing.length ? 0 : ANGLES.filter((s) => piece.slots[s].status === 'approved').length;
-  const now = piece.anglesApproved && piece.slots.model.status !== 'empty' ? 1 : 0;
-  const open = [true, piece.anglesApproved];
-  // A step someone was looking at can close under them when a photo is remade.
-  const step = chosen !== null && open[chosen] ? chosen : now;
-  const stepText = (s: CatalogueSlot, locked: string) =>
-    s.status === 'locked' ? locked : s.status === 'approved' ? 'Approved' : s.status === 'ready' ? 'Waiting for your approval'
-      : s.status === 'failed' ? 'Did not work' : s.status === 'empty' ? 'Your turn' : 'Being made';
-  const steps = [
-    { title: '1. Product photos', text: `${approved} of 3 approved`, done: piece.anglesApproved },
-    { title: '2. Model photo', text: stepText(piece.slots.model, 'Opens after 3 approvals'), done: piece.modelApproved },
-  ];
   const view = (slot: CatalogueSlot) => {
     const photos: ViewerPhoto[] = [];
     if (piece.originalPhotoId) photos.push({ label: 'Real photo', url: api.photoUrl(piece.originalPhotoId) });
@@ -201,26 +188,24 @@ const Piece: React.FC<{ id: string; onBack: () => void }> = ({ id, onBack }) => 
     <section>
       {viewer && <PhotoViewer photos={viewer.photos} startIndex={viewer.start} onClose={() => setViewer(null)} />}
       {back}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4">
         <h1 className="font-serif text-2xl font-semibold text-stone-900">{piece.piece.itemType || 'Piece'}</h1>
         <span className="text-sm text-stone-600">
           {[piece.piece.purity, piece.piece.cpc || 'No CPC', piece.piece.size && `Size ${piece.piece.size}`].filter(Boolean).join(' · ')}
         </span>
       </div>
 
-      <ol className="my-4 grid gap-2.5 sm:grid-cols-2">
-        {steps.map((s, i) => (
-          <li key={s.title}>
-            <button
-              type="button" disabled={!open[i]} onClick={() => setChosen(i)} aria-current={i === step ? 'step' : undefined}
-              className={`w-full rounded-xl border px-3.5 py-3 text-left ${s.done ? 'border-emerald-300 bg-emerald-50' : 'border-stone-300 bg-white'} ${i === step ? 'ring-2 ring-[#601b31]' : ''}`}
-            >
-              <span className="flex items-center gap-1.5 text-sm font-semibold text-stone-900">{s.title}{s.done && <Check className="h-4 w-4 text-emerald-700" />}</span>
-              <span className="block text-xs text-stone-600">{s.text}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
+      <div className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${piece.complete ? 'border-emerald-300 bg-emerald-50' : 'border-stone-200 bg-white'}`}>
+        <div>
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-stone-900">
+            {piece.complete ? 'Piece complete' : 'Product photos'}
+            {piece.complete && <Check className="h-4 w-4 text-emerald-700" />}
+          </span>
+          <span className="block text-xs text-stone-600">
+            {piece.complete ? 'All 3 product angle photos are approved for this piece.' : `${approved} of 3 photos approved`}
+          </span>
+        </div>
+      </div>
 
       <TestNote mode={piece.mode} />
       <Problem message={error} onClose={() => setError(null)} />
@@ -228,12 +213,11 @@ const Piece: React.FC<{ id: string; onBack: () => void }> = ({ id, onBack }) => 
       {!piece.aiReady && <Notice>The AI key is not set on the server, so nothing can be made yet.</Notice>}
       {outdated > 0 && (
         <p className="mb-4 text-sm text-stone-600">
-          {outdated === 1 ? '1 earlier picture no longer counts' : `${outdated} earlier pictures no longer count`}, because a photo, a detail or an earlier approval changed.
+          {outdated === 1 ? '1 earlier picture no longer counts' : `${outdated} earlier pictures no longer count`}, because a photo or a detail changed.
         </p>
       )}
 
-      {step === 0 && <PhotosStep ctx={ctx} approved={approved} onNext={() => setChosen(null)} />}
-      {step === 1 && <ModelStep ctx={ctx} onBack={() => setChosen(0)} />}
+      <PhotosStep ctx={ctx} approved={approved} />
     </section>
   );
 };
@@ -242,34 +226,24 @@ const Notice: React.FC<React.PropsWithChildren> = ({ children }) => (
   <p className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>{children}</span></p>
 );
 
-// --- step 1 ---------------------------------------------------------------
+// --- product photos -------------------------------------------------------
 
-const PhotosStep: React.FC<{ ctx: Ctx; approved: number; onNext: () => void }> = ({ ctx, approved, onNext }) => {
+const PhotosStep: React.FC<{ ctx: Ctx; approved: number }> = ({ ctx, approved }) => {
   const { piece, busy, act } = ctx;
   const toMake = ANGLES.filter((s) => piece.slots[s].status === 'empty');
-  const extra = piece.slots.extra;
   const blocked = piece.missing.length > 0;
-  const showExtra = extra.status !== 'locked' && !blocked;
-  const modelStarted = !['locked', 'empty'].includes(piece.slots.model.status);
   return (
     <>
       {blocked && <Missing ctx={ctx} />}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {ANGLES.map((s) => <PhotoCard key={s} ctx={ctx} slot={piece.slots[s]} />)}
-        {showExtra && extra.status !== 'empty' && <PhotoCard ctx={ctx} slot={extra} optional />}
       </div>
-      {showExtra && extra.status === 'empty' && toMake.length === 0 && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-stone-300 px-4 py-3 text-sm">
-          <span><strong>{extra.label}</strong> <span className="text-stone-600">{statusLine(piece, extra, true)}</span></span>
-          <button type="button" className={PLAIN} disabled={busy || !piece.aiReady} onClick={() => void act(() => api.makeCatalogue(piece, ['extra']))}>Make this photo</button>
-        </div>
-      )}
       {!blocked && piece.usingCloseUp && piece.thirdView.code === piece.closeUp.code && (
         <button type="button" disabled={busy} onClick={() => void act(() => api.chooseThirdView(piece.piece.id, false))} className="mt-3 min-h-[44px] text-sm font-medium text-stone-600 underline">
           Take a real side photo instead of the close-up
         </button>
       )}
-      <div className="sticky bottom-0 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+      <div className={`sticky bottom-0 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 shadow-sm ${piece.complete ? 'border-emerald-300 bg-emerald-50' : 'border-stone-200 bg-white'}`}>
         {toMake.length > 0 ? (
           <>
             <div className="text-sm">
@@ -280,19 +254,19 @@ const PhotosStep: React.FC<{ ctx: Ctx; approved: number; onNext: () => void }> =
               Make {toMake.length === 1 ? 'photo' : `${toMake.length} photos`}
             </button>
           </>
-        ) : (
-          <>
-            <div className="text-sm">
-              <strong>{approved} of 3 photos approved</strong>
-              <p className="text-stone-600">
-                {modelStarted ? 'The model photo is already made.' : `Photo worn by a ${piece.model.who} model: ${price(piece.mode, piece.costInr).toLowerCase()}. It starts only when you press the button.`}
-              </p>
+        ) : piece.complete ? (
+          <div className="flex items-center gap-2 text-sm text-emerald-900">
+            <Check className="h-5 w-5 shrink-0 text-emerald-700" />
+            <div>
+              <strong>Piece complete</strong>
+              <p className="text-emerald-800">All 3 product photos are approved for this piece.</p>
             </div>
-            {!modelStarted && <WhoWears ctx={ctx} />}
-            {modelStarted
-              ? <button type="button" className={MAIN} onClick={onNext}>See next step</button>
-              : <button type="button" className={MAIN} disabled={busy || !piece.anglesApproved || !piece.aiReady} onClick={() => void act(() => api.makeCatalogue(piece, ['model'])).then((ok) => { if (ok) onNext(); })}>Make model photo</button>}
-          </>
+          </div>
+        ) : (
+          <div className="text-sm">
+            <strong>{approved} of 3 photos approved</strong>
+            <p className="text-stone-600">Approve all 3 product photos to complete this piece.</p>
+          </div>
         )}
       </div>
     </>
@@ -357,7 +331,7 @@ const Missing: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
   );
 };
 
-const PhotoCard: React.FC<{ ctx: Ctx; slot: CatalogueSlot; optional?: boolean }> = ({ ctx, slot, optional }) => {
+const PhotoCard: React.FC<{ ctx: Ctx; slot: CatalogueSlot }> = ({ ctx, slot }) => {
   const [panel, setPanel] = useState<'compare' | 'again' | null>(null);
   useEffect(() => setPanel(null), [slot.id, slot.status]);
   const border = slot.status === 'approved' ? 'border-emerald-500 ring-1 ring-emerald-500' : slot.status === 'failed' ? 'border-red-500 ring-1 ring-red-500' : 'border-stone-200';
@@ -366,82 +340,10 @@ const PhotoCard: React.FC<{ ctx: Ctx; slot: CatalogueSlot; optional?: boolean }>
       <div className="relative aspect-square bg-[#f5f0ea]"><Media ctx={ctx} slot={slot} /></div>
       <div className="flex flex-1 flex-col p-3.5">
         <h2 className="text-base font-semibold text-stone-900">{slot.label}</h2>
-        <p className="text-sm text-stone-600">{statusLine(ctx.piece, slot, optional)}</p>
+        <p className="text-sm text-stone-600">{statusLine(ctx.piece, slot)}</p>
         <Controls ctx={ctx} slot={slot} panel={panel} setPanel={setPanel} />
       </div>
     </article>
-  );
-};
-
-// --- step 2 ---------------------------------------------------------------
-
-const WHY: Record<CataloguePiece['model']['from'], string> = {
-  manager: 'Chosen here.',
-  gents: 'This is a gents piece.',
-  ladies: 'This is a ladies piece.',
-  kids: 'Children are never shown, so an adult woman wears it.',
-  not_marked: 'This piece is not marked gents or ladies. Check this first.',
-};
-
-/** Shown before the button is pressed, so nobody pays for the wrong model. */
-const WhoWears: React.FC<{ ctx: Ctx }> = ({ ctx }) => {
-  const { piece, busy, act } = ctx;
-  return (
-    <fieldset className="text-sm">
-      <legend className="font-semibold text-stone-900">Who wears it</legend>
-      <div className="mt-1 flex gap-2">
-        {(['female', 'male'] as const).map((who) => (
-          <button
-            key={who} type="button" aria-pressed={piece.model.who === who} disabled={busy}
-            onClick={() => { if (piece.model.who !== who) void act(() => api.chooseCatalogueModel(piece.piece.id, who)); }}
-            className={`min-h-[44px] rounded-lg border px-4 font-medium ${piece.model.who === who ? 'border-[#601b31] bg-[#601b31] text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'}`}
-          >
-            {who === 'female' ? 'Female model' : 'Male model'}
-          </button>
-        ))}
-      </div>
-      <p className={`mt-1 text-xs ${piece.model.from === 'not_marked' ? 'font-medium text-amber-900' : 'text-stone-600'}`}>{WHY[piece.model.from]}</p>
-    </fieldset>
-  );
-};
-
-const ModelStep: React.FC<{ ctx: Ctx; onBack: () => void }> = ({ ctx, onBack }) => {
-  const { piece } = ctx;
-  const slot = piece.slots.model;
-  const [panel, setPanel] = useState<'compare' | 'again' | null>(null);
-  useEffect(() => setPanel(null), [slot.id, slot.status]);
-  const item = (piece.piece.itemType || 'piece').toLowerCase();
-  const complete = slot.status === 'approved';
-  return (
-    <div className="grid items-start gap-6 md:grid-cols-2">
-      <div className={`relative mx-auto aspect-[3/4] w-full max-w-md overflow-hidden rounded-2xl border bg-[#f5f0ea] ${complete ? 'border-emerald-500 ring-1 ring-emerald-500' : 'border-stone-200'}`}>
-        <Media ctx={ctx} slot={slot} />
-      </div>
-      <div>
-        <h2 className="font-serif text-2xl font-semibold text-stone-900">{complete ? 'Piece complete' : `Same ${item}, worn by a ${piece.model.who} model`}</h2>
-        <p className="mt-1 text-sm text-stone-600">
-          {complete ? `3 product photos and 1 photo worn by a ${piece.model.who} model are approved for this piece.`
-            : slot.status === 'empty' ? `An adult ${piece.model.who === 'male' ? 'man' : 'woman'} in modest, plain clothes wears it at its real size. ${price(piece.mode, piece.costInr)}. It starts only when you press the button.`
-            : statusLine(piece, slot)}
-        </p>
-        {slot.photoId && slot.status === 'ready' && (
-          <ul className="my-3 text-sm text-stone-800">
-            {['Same stone colour and count', 'Same engraving and motifs', 'Correct size on the model', 'Nothing cut off', `Adult ${piece.model.who} model, modestly dressed`]
-              .map((t) => <li key={t} className="border-b border-stone-100 py-2">{t}</li>)}
-          </ul>
-        )}
-        {slot.status === 'empty' && <div className="mt-4"><WhoWears ctx={ctx} /></div>}
-        <Controls ctx={ctx} slot={slot} panel={panel} setPanel={setPanel} />
-        {(slot.photoId || slot.status === 'failed') && panel !== 'again' && (
-          <details className="mt-3 text-sm">
-            <summary className="flex min-h-[44px] cursor-pointer items-center font-medium text-stone-600 underline">Change the model</summary>
-            {slot.photoId && <p className="mb-2 text-xs font-medium text-amber-900">Choosing the other model puts this photo out of date. A new one has to be made and approved.</p>}
-            <WhoWears ctx={ctx} />
-          </details>
-        )}
-        <button type="button" onClick={onBack} className="mt-2 block min-h-[44px] text-sm font-medium text-stone-600 underline">Back to product photos</button>
-      </div>
-    </div>
   );
 };
 
@@ -464,14 +366,14 @@ const Media: React.FC<{ ctx: Ctx; slot: CatalogueSlot }> = ({ ctx, slot }) => {
   );
 };
 
-function statusLine(piece: CataloguePiece, slot: CatalogueSlot, optional = false): string {
+function statusLine(piece: CataloguePiece, slot: CatalogueSlot): string {
   switch (slot.status) {
     case 'approved': return 'Approved';
     case 'ready': return 'Compare with the real photo before you approve.';
     case 'waiting': return piece.held ? 'On hold.' : slot.ahead > 0 ? `Waiting. ${slot.ahead} ahead of it.` : 'Starting…';
     case 'working': return slot.stage ? `${slot.stage}…` : 'Being made…';
     case 'failed': return slot.error || 'This did not work.';
-    default: return optional ? `Optional fourth photo. ${price(piece.mode, piece.costInr)}.` : 'Not made yet';
+    default: return 'Not made yet';
   }
 }
 
@@ -505,13 +407,8 @@ const Controls: React.FC<{
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {slot.status === 'ready' && <button type="button" className={MAIN} disabled={busy} onClick={() => (flagged ? setPanel('compare') : approve(false))}>Approve{slot.slot === 'model' ? ' model photo' : ''}</button>}
+          {slot.status === 'ready' && <button type="button" className={MAIN} disabled={busy} onClick={() => (flagged ? setPanel('compare') : approve(false))}>Approve</button>}
           {['ready', 'approved', 'failed'].includes(slot.status) && <button type="button" className={PLAIN} disabled={busy || !piece.aiReady} onClick={() => setPanel('again')}>Make again</button>}
-          {slot.status === 'empty' && slot.slot === 'model' && (
-            <button type="button" className={MAIN} disabled={busy || !piece.aiReady} onClick={() => void make()}>
-              Make model photo
-            </button>
-          )}
           {slot.canGoBack && <button type="button" className={PLAIN} disabled={busy} onClick={() => void act(() => api.catalogueGoBack(slot.id!))}><RotateCcw className="h-4 w-4" /> Use the earlier one</button>}
         </div>
       )}
@@ -528,8 +425,6 @@ const AgainPanel: React.FC<{ ctx: Ctx; slot: CatalogueSlot; onSend: (issues: str
     const blackBeads = resolveCategory(type)?.type === 'Mangalsutra' || /\b(pote|pbb)\b/i.test(type);
     return FIX_OPTIONS.filter((o) => o.code !== USE_REAL_PHOTO && (o.code !== 'black_beads' || blackBeads));
   }, [piece.piece.itemType]);
-  // Said before the button is pressed, because undoing it means paying again.
-  const resets = slot.status === 'approved' && ANGLES.includes(slot.slot) && piece.slots.model.photoId;
   return (
     <div className="mt-3 space-y-3 border-t border-stone-100 pt-3">
       <p className="text-sm font-medium text-stone-900">What is wrong with it?</p>
@@ -540,7 +435,6 @@ const AgainPanel: React.FC<{ ctx: Ctx; slot: CatalogueSlot; onSend: (issues: str
         })}
       </div>
       <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} aria-label="Anything else" placeholder="e.g. there are 7 drops, not 5" className="min-h-[44px] w-full rounded-lg border border-stone-300 px-3 text-sm" />
-      {resets && <p className="text-xs font-medium text-amber-900">The model photo will have to be made and approved again.</p>}
       <p className="text-xs text-stone-600">{price(piece.mode, piece.costInr)}. Made {slot.tries} of {piece.maxTries} times.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={MAIN} disabled={busy || (slot.status !== 'failed' && !selected.length && !note.trim())} onClick={() => void onSend(selected, note)}>Make again</button>

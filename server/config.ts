@@ -148,7 +148,7 @@ export const config = {
   // compare without it.
   designMemory: process.env.DESIGN_MEMORY?.trim().toLowerCase() !== 'off',
 
-  // Website catalogue (three angles and a model photo). Every picture is paid
+  // Website catalogue (three product angle photos per piece). Every picture is paid
   // for, so it stays off until someone switches it on:
   //   CATALOGUE_MEDIA=live   real, paid AI pictures
   //   CATALOGUE_MEDIA=test   free stand-ins marked TEST, for trying the screens;

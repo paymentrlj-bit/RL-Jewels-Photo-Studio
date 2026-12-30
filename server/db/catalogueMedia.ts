@@ -1,11 +1,10 @@
 // Website catalogue media: what exists for a piece, what it was made from, and
-// which step may run next.
+// whether the three product angle photos are approved.
 //
 // Nothing here is switched "out of date" by hand. Every row remembers the
-// fingerprint of the photos and details it was made from (ref_version) and the
-// approved rows it was built on (depends_on). Whether it still counts is worked
-// out each time it is read, so no edit anywhere else in the app can leave an
-// approval standing on photos that have since changed.
+// fingerprint of the photos and details it was made from (ref_version). Whether
+// it still counts is worked out each time it is read, so no edit anywhere else
+// in the app can leave an approval standing on photos that have since changed.
 
 import crypto from 'crypto';
 import { getDb, newId, nowIso } from './index';
@@ -13,8 +12,8 @@ import { getProduct, type Product, type ProductStatus } from './products';
 import { getLatestPhoto, listPhotos, type StoredPhoto } from '../storage/images';
 import { getJob, jobsAhead } from '../queue/jobs';
 import {
-  ANGLE_SLOTS, cataloguePlanFor, catalogueViewsFor, modelFor,
-  type AngleSlot, type CatalogueView, type MediaSlot, type ModelChoice, type ModelWho,
+  ANGLE_SLOTS, cataloguePlanFor, catalogueViewsFor,
+  type AngleSlot, type CatalogueView, type MediaSlot,
 } from '../catalog/catalogueViews';
 import type { CatalogueCheck } from '../ai/cataloguePrompts';
 
@@ -26,7 +25,6 @@ export interface CatalogueMedia {
   slot: MediaSlot;
   view: string;
   refVersion: string;
-  dependsOn: string;
   status: MediaStatus;
   photoId: string | null;
   jobId: string;
@@ -45,7 +43,7 @@ export interface CatalogueMedia {
 }
 
 interface Row {
-  id: string; product_id: string; slot: string; view: string; ref_version: string; depends_on: string;
+  id: string; product_id: string; slot: string; view: string; ref_version: string;
   status: string; photo_id: string | null; job_id: string; fix_codes: string; fix_note: string;
   check_result: string; facts: string; error: string; is_test: number; cost_usd: number | null;
   created_by: string; created_at: string;
@@ -63,7 +61,7 @@ function parse<T>(raw: string, fallback: T): T {
 function toMedia(r: Row): CatalogueMedia {
   return {
     id: r.id, productId: r.product_id, slot: r.slot as MediaSlot, view: r.view, refVersion: r.ref_version,
-    dependsOn: r.depends_on, status: r.status as MediaStatus, photoId: r.photo_id, jobId: r.job_id,
+    status: r.status as MediaStatus, photoId: r.photo_id, jobId: r.job_id,
     fixCodes: parse<string[]>(r.fix_codes, []), fixNote: r.fix_note, check: parse<CatalogueCheck | null>(r.check_result, null),
     facts: r.facts, error: r.error, isTest: r.is_test === 1, costUsd: r.cost_usd,
     createdBy: r.created_by, createdAt: r.created_at, finishedAt: r.finished_at,
@@ -87,16 +85,16 @@ export function listMedia(productId: string): CatalogueMedia[] {
 }
 
 export function createMedia(input: {
-  productId: string; slot: MediaSlot; view: string; refVersion: string; dependsOn: string;
+  productId: string; slot: MediaSlot; view: string; refVersion: string;
   fixCodes: string[]; fixNote: string; isTest: boolean; createdBy: string;
 }): CatalogueMedia {
   const id = newId('cat');
   getDb()
     .prepare(
-      `INSERT INTO catalogue_media (id, product_id, slot, view, ref_version, depends_on, fix_codes, fix_note, is_test, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO catalogue_media (id, product_id, slot, view, ref_version, fix_codes, fix_note, is_test, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(id, input.productId, input.slot, input.view, input.refVersion, input.dependsOn, JSON.stringify(input.fixCodes), input.fixNote, input.isTest ? 1 : 0, input.createdBy, nowIso());
+    .run(id, input.productId, input.slot, input.view, input.refVersion, JSON.stringify(input.fixCodes), input.fixNote, input.isTest ? 1 : 0, input.createdBy, nowIso());
   return getMedia(id)!;
 }
 
@@ -187,15 +185,9 @@ export function setAngle3Choice(productId: string, view: string): void {
     .run(productId, view);
 }
 
-export function setModelChoice(productId: string, who: ModelWho): void {
-  getDb()
-    .prepare('INSERT INTO catalogue_choices (product_id, model) VALUES (?, ?) ON CONFLICT(product_id) DO UPDATE SET model = excluded.model')
-    .run(productId, who);
-}
-
-function choicesFor(productId: string): { angle3: string; model: string } {
-  const row = getDb().prepare('SELECT angle3_view AS angle3, model FROM catalogue_choices WHERE product_id = ?').get(productId) as { angle3: string; model: string } | undefined;
-  return row ?? { angle3: '', model: '' };
+function angle3ChoiceFor(productId: string): string {
+  const row = getDb().prepare('SELECT angle3_view AS angle3 FROM catalogue_choices WHERE product_id = ?').get(productId) as { angle3: string } | undefined;
+  return row?.angle3 ?? '';
 }
 
 /** Changes whenever a source photo or a fact about the piece changes. */
@@ -230,15 +222,14 @@ export interface SlotState {
   slot: MediaSlot;
   label: string;
   view: string;
-  /** 'locked' = an earlier step is not finished. 'empty' = can be made now. */
-  status: 'locked' | 'empty' | 'waiting' | 'working' | 'ready' | 'approved' | 'failed';
+  status: 'empty' | 'waiting' | 'working' | 'ready' | 'approved' | 'failed';
   media: CatalogueMedia | null;
   /** Jobs that will run before this one. */
   ahead: number;
   tries: number;
   /** An earlier picture that would count again if this one is dropped. */
   canGoBack: boolean;
-  /** Pictures made from photos, details or approvals that have since changed. */
+  /** Pictures made from photos or details that have since changed. */
   outdated: number;
 }
 
@@ -248,25 +239,22 @@ export interface CatalogueState {
   views: Record<AngleSlot, CatalogueView>;
   closeUp: CatalogueView;
   usingCloseUp: boolean;
-  /** Who wears it in the model photo. */
-  model: ModelChoice;
   original: StoredPhoto | null;
   references: { photo: StoredPhoto; view: string }[];
   /** What is missing before the first picture may be made, in plain words. */
   missing: { code: 'review' | 'photo' | 'size' | 'reference'; message: string }[];
   slots: Record<MediaSlot, SlotState>;
   anglesApproved: boolean;
-  modelApproved: boolean;
+  complete: boolean;
 }
 
 export function catalogueState(productId: string): CatalogueState | null {
   const product = getProduct(productId);
   if (!product) return null;
 
-  const choices = choicesFor(productId);
+  const angle3Choice = angle3ChoiceFor(productId);
   const plan = cataloguePlanFor(product.itemType);
-  const views = catalogueViewsFor(product.itemType, choices.angle3);
-  const wearer = modelFor(product, choices.model);
+  const views = catalogueViewsFor(product.itemType, angle3Choice);
   const version = referenceVersion(product);
   const { original, angles } = referencePhotos(productId);
   const labels = referenceLabels(productId);
@@ -280,45 +268,37 @@ export function catalogueState(productId: string): CatalogueState | null {
   const third = views.angle3;
   if (third.askFor && !references.some((r) => r.view === third.code)) missing.push({ code: 'reference', message: third.askFor });
 
-  const slot = (name: MediaSlot, label: string, view: string, dependsOn: string | null): SlotState => {
+  const slot = (name: MediaSlot, label: string, view: string): SlotState => {
     const mine = rows.filter((r) => r.slot === name);
-    const live = dependsOn === null ? [] : mine.filter((r) => r.refVersion === version && r.view === view && r.dependsOn === dependsOn && r.status !== 'dismissed');
+    const live = mine.filter((r) => r.refVersion === version && r.view === view && r.status !== 'dismissed');
     const media = live[0] ?? null;
     const job = media?.status === 'pending' ? getJob(media.jobId) : null;
-    const status: SlotState['status'] = dependsOn === null ? 'locked'
-      : !media ? 'empty'
+    const status: SlotState['status'] = !media ? 'empty'
       : media.status === 'pending' ? (job?.status === 'running' ? 'working' : 'waiting')
       : (media.status as 'ready' | 'approved' | 'failed');
     return {
       slot: name, label, view, status, media,
       ahead: status === 'waiting' && job ? jobsAhead(job.id) : 0,
-      // Tries are per set of source photos, whatever they depended on.
       tries: mine.filter((r) => r.refVersion === version && r.view === view && r.photoId).length,
       canGoBack: Boolean(media && (media.status === 'failed' || media.status === 'ready') && live.slice(1).some((r) => r.photoId)),
       outdated: mine.filter((r) => r.photoId && r.status !== 'dismissed' && !live.includes(r)).length,
     };
   };
 
-  const angle = (name: AngleSlot) => slot(name, views[name].label, views[name].code, '');
-  const angleSlots = { angle1: angle('angle1'), angle2: angle('angle2'), angle3: angle('angle3') };
+  const angle = (name: AngleSlot) => slot(name, views[name].label, views[name].code);
+  const slots = { angle1: angle('angle1'), angle2: angle('angle2'), angle3: angle('angle3') };
   const usingCloseUp = third.code === plan.closeUp.code;
-  const extra = slot('extra', plan.closeUp.label, plan.closeUp.code, usingCloseUp ? null : '');
   const ready = missing.length === 0;
-  const anglesApproved = ready && ANGLE_SLOTS.every((s) => angleSlots[s].status === 'approved');
-  // Who wears it is part of the picture, so choosing the other model puts the old one out of date.
-  const model = slot('model', `Worn by a ${wearer.who} model`, `model_${wearer.who}`, anglesApproved ? ANGLE_SLOTS.map((s) => angleSlots[s].media!.id).join(',') : null);
-  const modelApproved = model.status === 'approved';
+  const anglesApproved = ready && ANGLE_SLOTS.every((s) => slots[s].status === 'approved');
 
   return {
-    product, version, views, closeUp: plan.closeUp, usingCloseUp, model: wearer,
-    original, references, missing, slots: { ...angleSlots, extra, model }, anglesApproved, modelApproved,
+    product, version, views, closeUp: plan.closeUp, usingCloseUp,
+    original, references, missing, slots, anglesApproved, complete: anglesApproved,
   };
 }
 
 /** Why a slot may not be made right now, or null when it may. */
-export function whyNot(state: CatalogueState, slot: MediaSlot): string | null {
+export function whyNot(state: CatalogueState, _slot: MediaSlot): string | null {
   if (state.missing.length) return state.missing[0].message;
-  if (slot === 'extra' && state.usingCloseUp) return 'The close-up is already one of the three photos.';
-  if (slot === 'model' && !state.anglesApproved) return 'Approve all three photos first. Then the model photo can be made.';
   return null;
 }

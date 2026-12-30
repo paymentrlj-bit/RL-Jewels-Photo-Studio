@@ -9,7 +9,7 @@ import sharp from 'sharp';
 export const TEST_FAIL_NOTE = 'test fail';
 export const TEST_FLAG_NOTE = 'test flag';
 
-const TINTS: Record<string, string> = { angle1: '#ffffff', angle2: '#f4f7fb', angle3: '#fbf6ee', model: '#efe7e1' };
+const TINTS: Record<string, string> = { angle1: '#ffffff', angle2: '#f4f7fb', angle3: '#fbf6ee' };
 
 function escapeXml(text: string): string {
   return text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);

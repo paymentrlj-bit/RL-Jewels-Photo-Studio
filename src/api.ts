@@ -158,8 +158,6 @@ export const api = {
     post<{ catalogue: CataloguePiece }>(`/products/${id}/catalogue/reference`, { view, ...photo }),
   chooseThirdView: (id: string, closeUp: boolean) =>
     post<{ catalogue: CataloguePiece }>(`/products/${id}/catalogue/third-view`, { closeUp }),
-  chooseCatalogueModel: (id: string, who: 'female' | 'male') =>
-    post<{ catalogue: CataloguePiece }>(`/products/${id}/catalogue/model`, { who }),
   makeCatalogue: (piece: CataloguePiece, slots: CatalogueSlotName[], issues: string[] = [], note = '') =>
     post<{ catalogue: CataloguePiece }>(`/products/${piece.piece.id}/catalogue/make`, { slots, issues, note, version: piece.version }),
   approveCatalogue: (mediaId: string, compared: boolean) =>

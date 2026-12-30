@@ -1,4 +1,5 @@
-// The website catalogue: what may be made, when, from what, and who wears it.
+// The website catalogue: three product angle photos per piece, no model photo,
+// no optional fourth photo, and no video.
 // No test here reaches a paid service: test mode draws its own pictures, and
 // the "live" tests replace every AI call.
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
@@ -24,8 +25,8 @@ import { runCatalogueMediaJob, CHANGED_MESSAGE } from '../queue/catalogueMediaWo
 import { reportBlockingIssue, clearBlockingIssue } from '../queue/systemStatus';
 import { getPhoto, readImageBuffer, saveImage } from '../storage/images';
 import { setMaintenance } from '../maintenance';
-import { buildAnglePrompt, buildModelPrompt, buildCheckPrompt, knownMistakes, readCheck, CATALOGUE_CHECKS } from '../ai/cataloguePrompts';
-import { cataloguePlanFor, modelFor, MEDIA_SLOTS } from '../catalog/catalogueViews';
+import { buildAnglePrompt, buildCheckPrompt, knownMistakes, readCheck, CATALOGUE_CHECKS } from '../ai/cataloguePrompts';
+import { cataloguePlanFor, catalogueViewsFor, ANGLE_SLOTS, MEDIA_SLOTS } from '../catalog/catalogueViews';
 import { CATEGORY_TYPES, PRODUCT_FAMILIES } from '../catalog/taxonomy';
 
 const config = realConfig as unknown as Record<string, unknown>;
@@ -89,51 +90,56 @@ const approve = (mediaId: string, compared = true, cookie = manager) => post(`/c
 async function drain(): Promise<void> {
   for (let job = claimNextJob('t'); job; job = claimNextJob('t')) await runCatalogueMediaJob(job, 't');
 }
-async function threeApproved(id: string): Promise<void> {
+async function complete(id: string): Promise<void> {
   expect((await make(id, ANGLES)).status).toBe(202);
   await drain();
   const c = await look(id);
   for (const s of ANGLES) expect((await approve(c.slots[s].id)).status).toBe(200);
 }
-async function complete(id: string): Promise<void> {
-  await threeApproved(id);
-  expect((await make(id, ['model'])).status).toBe(202);
-  await drain();
-  expect((await approve((await look(id)).slots.model.id)).status).toBe(200);
-}
 
 describe('the steps', () => {
-  it('runs from three photos to one approved model photo, and ends there', async () => {
+  it('completes a piece once all three product angle photos are approved', async () => {
     const id = piece();
-    expect((await look(id)).slots.model.status).toBe('locked');
+    expect((await look(id)).complete).toBe(false);
     await complete(id);
     const c = await look(id);
-    expect(c).toMatchObject({ anglesApproved: true, modelApproved: true });
-    expect(new Set([...ANGLES, 'model'].map((s) => c.slots[s].photoId)).size).toBe(4);
-    expect(Object.keys(c.slots)).toEqual(['angle1', 'angle2', 'angle3', 'extra', 'model']);
+    expect(c).toMatchObject({ anglesApproved: true, complete: true });
+    expect(new Set(ANGLES.map((s) => c.slots[s].photoId)).size).toBe(3);
+    expect(Object.keys(c.slots)).toEqual(['angle1', 'angle2', 'angle3']);
+    expect(c.model).toBeUndefined();
+    expect(c.modelApproved).toBeUndefined();
     const list = (await request(app).get('/api/catalogue/pieces').set('Cookie', manager)).body.pieces;
-    expect(list[0]).toMatchObject({ approvedPhotos: 3, modelApproved: true, busy: false });
+    expect(list[0]).toMatchObject({ approvedPhotos: 3, complete: true, busy: false });
+    expect(list[0].modelApproved).toBeUndefined();
   });
 
-  it('has no video step at all', async () => {
-    expect(MEDIA_SLOTS).not.toContain('video');
+  it.each(['model', 'extra', 'video'])('refuses unsupported %s slot and keeps only three product photos', async (badSlot) => {
+    expect(MEDIA_SLOTS).toEqual(['angle1', 'angle2', 'angle3']);
+    expect(MEDIA_SLOTS).not.toContain(badSlot);
     const id = piece();
     await complete(id);
-    expect((await make(id, ['video'])).status).toBe(400);
-    expect(listMedia(id)).toHaveLength(4);
+    expect((await make(id, [badSlot])).status).toBe(400);
+    expect(listMedia(id)).toHaveLength(3);
   });
 
-  it('keeps the model photo shut until all three are approved, one by one', async () => {
+  it('has no model route at all', async () => {
+    const id = piece();
+    const res = await post(`/products/${id}/catalogue/model`, { who: 'male' });
+    expect(res.status).toBe(404);
+  });
+
+  it('is not complete until all three angle photos are approved one by one', async () => {
     const id = piece();
     await make(id, ANGLES);
     await drain();
     const c = await look(id);
-    expect((await make(id, ['model'])).body.code).toBe('LOCKED');
+    expect(c).toMatchObject({ anglesApproved: false, complete: false });
     await approve(c.slots.angle1.id);
+    expect((await look(id)).complete).toBe(false);
     await approve(c.slots.angle2.id);
-    expect((await make(id, ['model'])).body.code).toBe('LOCKED');
+    expect((await look(id)).complete).toBe(false);
     await approve(c.slots.angle3.id);
-    expect((await make(id, ['model'])).status).toBe(202);
+    expect(await look(id)).toMatchObject({ anglesApproved: true, complete: true });
   });
 
   it('needs Review, a real size and a real photo of the hidden side first', async () => {
@@ -145,28 +151,33 @@ describe('the steps', () => {
     }
   });
 
-  it('accepts a labelled photo or the close-up for the third view', async () => {
+  it('accepts a labelled photo or the close-up substitute for angle3, with only 3 total slots', async () => {
     const a = piece({ side: false });
     const added = await post(`/products/${a}/catalogue/reference`, { view: 'ring_profile', imageBase64: `data:image/jpeg;base64,${picture.toString('base64')}` }, photographer);
     expect(added.status).toBe(201);
     expect(added.body.catalogue.missing).toEqual([]);
     expect((await post(`/products/${a}/catalogue/reference`, { view: 'nonsense', imageBase64: 'x' })).status).toBe(400);
+
     const b = piece({ side: false });
     const close = await post(`/products/${b}/catalogue/third-view`, { closeUp: true });
     expect(close.body.catalogue).toMatchObject({ missing: [], usingCloseUp: true });
-    expect(close.body.catalogue.slots.extra.status).toBe('locked');
+    expect(Object.keys(close.body.catalogue.slots)).toEqual(ANGLE_SLOTS);
+    expect(close.body.catalogue.slots.angle3.label).toBe('Close-up of the top');
+    await complete(b);
+    expect(await look(b)).toMatchObject({ anglesApproved: true, complete: true });
+    expect(listMedia(b)).toHaveLength(3);
   });
 });
 
 describe('people', () => {
-  it('lets only a manager or admin make, approve or choose the model', async () => {
+  it('lets only a manager or admin make, approve or switch angle3 to close-up', async () => {
     const id = piece();
     expect((await make(id, ANGLES, {}, photographer)).status).toBe(403);
+    expect((await post(`/products/${id}/catalogue/third-view`, { closeUp: true }, photographer)).status).toBe(403);
     await make(id, ANGLES);
     await drain();
     const media = (await look(id)).slots.angle1.id;
     expect((await approve(media, true, photographer)).status).toBe(403);
-    expect((await post(`/products/${id}/catalogue/model`, { who: 'male' }, photographer)).status).toBe(403);
     expect((await request(app).get('/api/catalogue/pieces')).status).toBe(401);
   });
 
@@ -212,25 +223,25 @@ describe('when something changes', () => {
     const old = (await look(id)).slots.angle1.id;
     change(id);
     const c = await look(id);
-    expect(c).toMatchObject({ anglesApproved: false, modelApproved: false });
+    expect(c).toMatchObject({ anglesApproved: false, complete: false });
     expect(ANGLES.map((s) => c.slots[s].status)).toEqual(['empty', 'empty', 'empty']);
     expect((await approve(old)).body.code).toBe('OUTDATED');
   });
 
-  it('one photo made again ends the model photo but keeps the other two', async () => {
+  it('one photo made again clears complete until re-approved, but keeps the other two', async () => {
     const id = piece();
     await complete(id);
     await make(id, ['angle2'], { issues: ['stones'] });
     await drain();
     let c = await look(id);
     expect(ANGLES.map((s) => c.slots[s].status)).toEqual(['approved', 'ready', 'approved']);
-    expect(c.slots.model.status).toBe('locked');
+    expect(c).toMatchObject({ anglesApproved: false, complete: false });
     await approve(c.slots.angle2.id);
     c = await look(id);
-    expect(c.slots.model).toMatchObject({ status: 'empty', outdated: 1 });
+    expect(c).toMatchObject({ anglesApproved: true, complete: true });
   });
 
-  it('going back to the earlier photo brings back what was approved on it', async () => {
+  it('going back to the earlier photo restores complete status', async () => {
     const id = piece();
     await complete(id);
     await make(id, ['angle2'], { note: 'test fail' });
@@ -238,8 +249,22 @@ describe('when something changes', () => {
     const failed = (await look(id)).slots.angle2;
     expect(failed).toMatchObject({ status: 'failed', canGoBack: true, photoId: null });
     expect(failed.error).toContain('Nothing was saved');
+    expect((await look(id)).complete).toBe(false);
     expect((await post(`/catalogue/media/${failed.id}/go-back`)).status).toBe(200);
-    expect(await look(id)).toMatchObject({ modelApproved: true });
+    expect(await look(id)).toMatchObject({ anglesApproved: true, complete: true });
+  });
+
+  it('switching angle3 to close-up puts only angle3 out of date and keeps angle1 and angle2 approved', async () => {
+    const id = piece();
+    await complete(id);
+    const res = await post(`/products/${id}/catalogue/third-view`, { closeUp: true });
+    expect(res.body.catalogue).toMatchObject({ usingCloseUp: true, anglesApproved: false, complete: false });
+    expect(ANGLES.map((s) => res.body.catalogue.slots[s].status)).toEqual(['approved', 'approved', 'empty']);
+    expect(res.body.catalogue.slots.angle3.outdated).toBe(1);
+    await make(id, ['angle3']);
+    await drain();
+    await approve((await look(id)).slots.angle3.id);
+    expect(await look(id)).toMatchObject({ anglesApproved: true, complete: true });
   });
 
   it('sends nothing when the piece changed while the picture waited', async () => {
@@ -263,68 +288,33 @@ describe('when something changes', () => {
     await drain();
     expect(getProduct(id)!.status).toBe('approved');
   });
-});
 
-describe('who wears it', () => {
-  it.each([
-    ['gents field', { itemType: 'Chain', gender: "men's", tags: [] }, 'male', 'gents'],
-    ['gents name, empty gender', { itemType: 'GENTS CASTING ANGUTHI', gender: '', tags: [] }, 'male', 'gents'],
-    ['gents name, ring saved as women\'s by default', { itemType: 'Gents Ring', gender: "women's", tags: [] }, 'male', 'gents'],
-    ['gents tag, ring saved as women\'s by default', { itemType: 'Ring', gender: "women's", tags: ['gents'] }, 'male', 'gents'],
-    ["men's in the name", { itemType: "Men's Bracelet", gender: 'unisex', tags: [] }, 'male', 'gents'],
-    ['always worn by men', { itemType: 'Janwa', gender: '', tags: [] }, 'male', 'gents'],
-    ['ladies field', { itemType: 'Chain', gender: "women's", tags: [] }, 'female', 'ladies'],
-    ['ladies name', { itemType: 'Ladies Ring', gender: 'unisex', tags: [] }, 'female', 'ladies'],
-    ['ladies by kind, empty gender', { itemType: 'Jhumka', gender: '', tags: [] }, 'female', 'ladies'],
-    ['nothing says it', { itemType: 'Pendant', gender: '', tags: [] }, 'female', 'not_marked'],
-    ['unisex', { itemType: 'Kada', gender: 'unisex', tags: ['plain'] }, 'female', 'not_marked'],
-    ['kids field', { itemType: 'Kada', gender: "kids'", tags: [] }, 'female', 'kids'],
-    ['kids name, gents tag', { itemType: 'Baby Boy Kada', gender: "men's", tags: ['gents'] }, 'female', 'kids'],
-  ])('%s', (_name, input, who, from) => {
-    expect(modelFor(input, '')).toEqual({ who, from });
-  });
-
-  it('a gents tag picked while shooting is saved, and decides the model', async () => {
+  it('saves tags and staff note entered while shooting and passes them into the angle prompt', async () => {
     const res = await post('/products', { itemType: 'Ring', gender: "women's", size: '22', tags: ['gents'], staffNote: 'oval top' });
     expect(res.status).toBe(201);
     const id = res.body.product.id as string;
-    expect(getProduct(id)).toMatchObject({ tags: ['gents'], staffNote: 'oval top' });
-    expect((await look(id)).model).toEqual({ who: 'male', from: 'gents' });
+    const saved = getProduct(id)!;
+    expect(saved).toMatchObject({ tags: ['gents'], staffNote: 'oval top' });
+    const prompt = buildAnglePrompt({ product: saved, sources: [{ label: 'main photo', origin: 'store' }], view: cataloguePlanFor('Ring').views[0] });
+    expect(prompt).toContain('oval top');
   });
+});
 
-  it("a manager's choice wins, and changing it puts only the model photo out of date", async () => {
-    const id = piece({ itemType: 'Ring', gender: "women's" });
-    expect((await look(id)).model).toEqual({ who: 'female', from: 'ladies' });
-    await complete(id);
-    const female = (await look(id)).slots.model;
-    expect(female.label).toBe('Worn by a female model');
-    const { version } = await look(id);
-
-    expect((await post(`/products/${id}/catalogue/model`, { who: 'child' })).status).toBe(400);
-    const res = await post(`/products/${id}/catalogue/model`, { who: 'male' });
-    expect(res.body.catalogue).toMatchObject({ model: { who: 'male', from: 'manager' }, anglesApproved: true, modelApproved: false });
-    expect(res.body.catalogue.slots.model).toMatchObject({ status: 'empty', outdated: 1, label: 'Worn by a male model' });
-    // Someone still looking at the female version cannot order the other one by accident.
-    expect((await make(id, ['model'], { version })).body.code).toBe('CHANGED');
-    expect((await approve(female.id)).body.code).toBe('OUTDATED');
-    expect((await make(id, ['model'])).status).toBe(202);
-  });
-
-  it('a change while the model photo waits means it is not made', async () => {
-    const id = piece();
-    await threeApproved(id);
-    await make(id, ['model']);
-    await post(`/products/${id}/catalogue/model`, { who: 'male' });
-    await drain();
-    expect(listMedia(id)[0]).toMatchObject({ slot: 'model', status: 'failed', error: CHANGED_MESSAGE });
-  });
-
-  it('keeps the close-up choice and the model choice apart', async () => {
-    const id = piece({ side: false });
-    await post(`/products/${id}/catalogue/model`, { who: 'male' });
-    expect((await look(id)).usingCloseUp).toBe(false);
-    await post(`/products/${id}/catalogue/third-view`, { closeUp: true });
-    expect(await look(id)).toMatchObject({ usingCloseUp: true, model: { who: 'male' } });
+describe('views per jewellery family', () => {
+  it.each([
+    ['Ladies Ring', 'ring_face', 'ring_shoulder', 'ring_profile', 'ring_detail'],
+    ['Gents Ring', 'ring_face', 'ring_shoulder', 'ring_profile', 'ring_detail'],
+    ['Jhumka', 'ear_front', 'ear_quarter', 'ear_back', 'ear_detail'],
+    ['Chain', 'neck_full', 'neck_quarter', 'neck_clasp', 'neck_detail'],
+    ['Bunch Pote Long', 'mangal_full', 'mangal_quarter', 'mangal_clasp', 'mangal_detail'],
+    ['Kada', 'wrist_front', 'wrist_quarter', 'wrist_side', 'wrist_detail'],
+    ['Nath', 'nose_front', 'nose_quarter', 'nose_side', 'nose_detail'],
+    ['Something Unknown', 'front', 'quarter', 'side', 'detail'],
+  ])('%s maps to 3 distinct angles plus close-up substitute for angle3', (itemType, v1, v2, v3, closeCode) => {
+    const standard = catalogueViewsFor(itemType, '');
+    expect([standard.angle1.code, standard.angle2.code, standard.angle3.code]).toEqual([v1, v2, v3]);
+    const swapped = catalogueViewsFor(itemType, closeCode);
+    expect([swapped.angle1.code, swapped.angle2.code, swapped.angle3.code]).toEqual([v1, v2, closeCode]);
   });
 });
 
@@ -332,16 +322,15 @@ describe('what the AI is told', () => {
   const product = (itemType: string, gender = '') => ({ ...getProduct(piece({ itemType, side: false }))!, gender });
   const sources = [{ label: 'main photo', origin: 'store' as const }];
 
-  it('asks for a modestly dressed adult for every kind of piece, and never a child', () => {
+  it('builds product-only angle prompts with identity lock and white framing, never a model', () => {
     for (const itemType of CATEGORY_TYPES) {
-      for (const who of ['female', 'male'] as const) {
-        const text = buildModelPrompt({ product: product(itemType, "kids'"), sources, worn: cataloguePlanFor(itemType).worn, who });
-        expect(text).toContain(who === 'male' ? 'an adult Indian man,' : 'an adult Indian woman,');
-        expect(text).not.toContain(who === 'male' ? 'Indian woman' : 'Indian man');
-        expect(text).toContain('Modestly dressed');
-        expect(text).toContain('Never a child');
-        expect(text).toContain('TRUE SIZE');
-      }
+      const plan = cataloguePlanFor(itemType);
+      const text = buildAnglePrompt({ product: product(itemType), sources, view: plan.views[0] });
+      expect(text).toContain('IDENTITY LOCK');
+      expect(text).toContain('Pure white background');
+      expect(text).not.toContain('Indian man');
+      expect(text).not.toContain('Indian woman');
+      expect(text).not.toContain('Modestly dressed');
     }
   });
 
@@ -360,16 +349,18 @@ describe('what the AI is told', () => {
     expect(PRODUCT_FAMILIES.length).toBe(7);
   });
 
-  it('flags on one wrong answer, and checks the person only on the model photo', () => {
+  it('flags on one wrong answer and has no model-only checks', () => {
+    expect(CATALOGUE_CHECKS).not.toHaveProperty('rightModel');
+    expect(CATALOGUE_CHECKS).not.toHaveProperty('trueSize');
     const all = Object.fromEntries(Object.keys(CATALOGUE_CHECKS).map((k) => [k, true]));
-    expect(readCheck({ checks: all }, 'model').status).toBe('passed');
-    expect(readCheck({ checks: { ...all, rightModel: false } }, 'model').status).toBe('flagged');
-    expect(readCheck({ checks: { ...all, rightModel: false } }, 'angle').status).toBe('passed');
-    expect(readCheck({ checks: { ...all, beadsAndTassels: false } }, 'angle').status).toBe('flagged');
-    expect(readCheck({ checks: { ...all, samePiece: null } }, 'angle').status).toBe('flagged');
-    expect(readCheck({ checks: { ...all, hookMatches: null } }, 'angle')).toMatchObject({ status: 'passed', unseen: ['hookMatches'] });
-    expect(readCheck(null, 'angle').status).toBe('unchecked');
-    expect(buildCheckPrompt({ product: product('Ladies Ring'), sources, slot: 'angle', wanted: 'x' })).not.toContain('rightModel');
+    expect(readCheck({ checks: all }).status).toBe('passed');
+    expect(readCheck({ checks: { ...all, beadsAndTassels: false } }).status).toBe('flagged');
+    expect(readCheck({ checks: { ...all, samePiece: null } }).status).toBe('flagged');
+    expect(readCheck({ checks: { ...all, hookMatches: null } })).toMatchObject({ status: 'passed', unseen: ['hookMatches'] });
+    expect(readCheck(null).status).toBe('unchecked');
+    const checkPrompt = buildCheckPrompt({ product: product('Ladies Ring'), sources, wanted: 'x' });
+    expect(checkPrompt).not.toContain('rightModel');
+    expect(checkPrompt).not.toContain('trueSize');
   });
 });
 
@@ -415,7 +406,7 @@ describe('real pictures, with the AI replaced', () => {
     ai.callJson.mockResolvedValue(passed);
   });
 
-  it('sends the store photos, frames all three alike, and gives the model step the approved photos', async () => {
+  it('sends the store photos, frames all three alike, and marks complete after 3 approvals', async () => {
     const id = piece({ itemType: 'Gents Ring', gender: "women's" });
     await make(id, ANGLES);
     await drain();
@@ -423,18 +414,13 @@ describe('real pictures, with the AI replaced', () => {
     for (const s of ANGLES) {
       const meta = await sharp(readImageBuffer(getPhoto(c.slots[s].photoId)!)).metadata();
       expect([meta.width, meta.height]).toEqual([1200, 1200]);
+      expect(c.slots[s]).toMatchObject({ status: 'ready', isTest: false, check: { status: 'passed' } });
       expect((await approve(c.slots[s].id, false)).status).toBe(200);
     }
+    expect(ai.enhanceImage).toHaveBeenCalledTimes(3);
     expect(ai.enhanceImage.mock.calls[0][6]).toHaveLength(1);
-    await make(id, ['model']);
-    await drain();
-    const call = ai.enhanceImage.mock.calls.at(-1)!;
-    expect(call[4]).toContain('an adult Indian man');
-    expect(call[5]).toBe('3:4');
-    expect(call[6]).toHaveLength(4);
-    expect(JSON.stringify(ai.callJson.mock.calls.at(-1)![2])).toContain('on an adult Indian man who is modestly dressed');
     c = await look(id);
-    expect(c.slots.model).toMatchObject({ status: 'ready', isTest: false, check: { status: 'passed' } });
+    expect(c).toMatchObject({ anglesApproved: true, complete: true });
   });
 
   it('keeps a paid picture when only the check failed, and says so', async () => {

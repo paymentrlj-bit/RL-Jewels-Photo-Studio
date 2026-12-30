@@ -15,10 +15,9 @@ import {
 import { enhanceImage } from '../ai/operations';
 import { analyzeDetail, buildInventoryBlock, callJson, type ReferenceImage } from '../ai/inventory';
 import {
-  buildAnglePrompt, buildCheckPrompt, buildModelPrompt, modelPerson, readCheck,
+  buildAnglePrompt, buildCheckPrompt, readCheck,
   type CatalogueCheck, type CatalogueSource,
 } from '../ai/cataloguePrompts';
-import { cataloguePlanFor, ANGLE_SLOTS, type AngleSlot } from '../catalog/catalogueViews';
 import { aspectRatioFor, describeItemType } from '../catalog/taxonomy';
 import { buildDesignMemoryBlock, designMemoryFor } from '../db/fixRequests';
 import {
@@ -26,7 +25,7 @@ import {
   type CatalogueMedia, type CatalogueState,
 } from '../db/catalogueMedia';
 import { whitenBackground } from '../imaging/background';
-import { getPhoto, readImageBuffer, saveImage, type StoredPhoto } from '../storage/images';
+import { readImageBuffer, saveImage, type StoredPhoto } from '../storage/images';
 import { logEvent } from '../logging';
 import { clearBlockingIssue } from './systemStatus';
 import { completeJob, failJob, setJobStage, type Job } from './jobs';
@@ -46,23 +45,20 @@ export function expectedCostUsd(): number | null {
   return image === undefined ? null : image + COST_PER_CALL_USD[MODEL_AUDIT_STRONG] * (config.detailInventory ? 2 : 1);
 }
 
-export const CHANGED_MESSAGE = 'The photos, details or approvals changed before this was made, so nothing was sent and nothing was spent.';
+export const CHANGED_MESSAGE = 'The photos or details changed before this was made, so nothing was sent and nothing was spent.';
 const NOT_CHECKED: CatalogueCheck = { status: 'unchecked', problems: ['The automatic check could not run. Compare it with the real photo yourself.'], unseen: [] };
 
 interface Source extends CatalogueSource {
   photo: StoredPhoto;
 }
 
-function sourcesFor(state: CatalogueState, withApproved: boolean): Source[] {
+function sourcesFor(state: CatalogueState): Source[] {
   const names = Object.fromEntries([...Object.values(state.views), state.closeUp].map((v) => [v.code, v.label]));
   // Photos taken on purpose for a side come before unlabelled ones when there are too many.
   const angles = [...state.references].sort((a, b) => Number(Boolean(b.view)) - Number(Boolean(a.view))).slice(0, MAX_REFERENCES);
   return [
     { photo: state.original!, label: 'main photo', origin: 'store' as const },
     ...angles.map((r) => ({ photo: r.photo, label: names[r.view] ? `real photo: ${names[r.view]}` : 'real photo from another side', origin: 'store' as const })),
-    ...(withApproved
-      ? ANGLE_SLOTS.map((s) => ({ photo: getPhoto(state.slots[s].media!.photoId!)!, label: state.slots[s].label, origin: 'approved' as const }))
-      : []),
   ];
 }
 
@@ -88,8 +84,7 @@ function done(job: Job, media: CatalogueMedia, buffer: Buffer, mimeType: string,
     completeJob(job.id, 'succeeded', { mediaId: media.id, note: 'already finished' });
     return;
   }
-  const kind = media.slot === 'model' ? 'model' : 'catalogue';
-  const photo = saveImage({ productId: media.productId, kind, data: buffer, mimeType });
+  const photo = saveImage({ productId: media.productId, kind: 'catalogue', data: buffer, mimeType });
   finishMedia(media.id, { photoId: photo.id, check, costUsd });
   completeJob(job.id, 'succeeded', { mediaId: media.id, photoId: photo.id });
   logEvent('catalogue.media_made', {
@@ -115,7 +110,7 @@ export async function runCatalogueMediaJob(job: Job, _workerId: string): Promise
   }
 
   const state = catalogueState(media.productId);
-  if (!state || state.slots[media.slot].media?.id !== media.id || whyNot(state, media.slot)) {
+  if (!state || !state.slots[media.slot] || state.slots[media.slot].media?.id !== media.id || whyNot(state, media.slot)) {
     stop(job, media, CHANGED_MESSAGE);
     return;
   }
@@ -151,7 +146,7 @@ async function makeTest(job: Job, media: CatalogueMedia, state: CatalogueState):
     ? { status: 'flagged', problems: ['Test warning: the beads, balls or tassels are different'], unseen: [] }
     : { status: 'unchecked', problems: ['This is a test picture. It was not made or checked by the AI.'], unseen: [] };
   const label = `${state.product.cpc || state.product.itemType} - ${state.slots[media.slot].label}`;
-  const picture = await testPicture(readImageBuffer(state.references.find((r) => r.view === media.view)?.photo ?? state.original!), { slot: media.slot, label, aspect: media.slot === 'model' ? '3:4' : aspectRatioFor(state.product.itemType) });
+  const picture = await testPicture(readImageBuffer(state.references.find((r) => r.view === media.view)?.photo ?? state.original!), { slot: media.slot, label, aspect: aspectRatioFor(state.product.itemType) });
   done(job, media, picture.buffer, picture.mimeType, check, 0);
 }
 
@@ -162,7 +157,6 @@ async function makeTest(job: Job, media: CatalogueMedia, state: CatalogueState):
 async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueState): Promise<void> {
   const { product } = state;
   const ai = getGeminiClient();
-  const isModel = media.slot === 'model';
   const deadline = Date.now() + PIPELINE_BUDGET_MS;
   const imageModel = config.catalogueImageModel || MODEL_ENHANCE_DEFAULT;
   let costUsd = 0;
@@ -171,7 +165,7 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
     updateMedia(media.id, { costUsd });
   };
 
-  const sources = sourcesFor(state, isModel);
+  const sources = sourcesFor(state);
   const images: ReferenceImage[] = sources.map((s) => ({
     base64: readImageBuffer(s.photo).toString('base64'), mimeType: s.photo.mimeType, label: s.label, kind: 'angle' as const,
   }));
@@ -197,13 +191,11 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
     }
   }
 
-  setJobStage(job.id, isModel ? 'Making the model photo' : 'Making the photo');
+  setJobStage(job.id, 'Making the photo');
   const memory = config.designMemory ? buildDesignMemoryBlock(product.itemType, designMemoryFor(product.itemType, product.id)) : '';
-  const input = { product, sources, extra: facts + memory, fixCodes: media.fixCodes, fixNote: media.fixNote };
-  const view = isModel ? null : media.slot === 'extra' ? state.closeUp : state.views[media.slot as AngleSlot];
-  const plan = cataloguePlanFor(product.itemType);
-  const prompt = view ? buildAnglePrompt({ ...input, view }) : buildModelPrompt({ ...input, worn: plan.worn, who: state.model.who });
-  const aspect = isModel ? '3:4' : aspectRatioFor(product.itemType);
+  const view = state.views[media.slot];
+  const prompt = buildAnglePrompt({ product, sources, extra: facts + memory, fixCodes: media.fixCodes, fixNote: media.fixNote, view });
+  const aspect = aspectRatioFor(product.itemType);
 
   let made;
   try {
@@ -224,11 +216,8 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
   }
   clearBlockingIssue();
 
-  let picture = { buffer: Buffer.from(made.imageBase64, 'base64') as Buffer, mimeType: made.mimeType };
-  if (!isModel) {
-    const white = await whitenBackground(picture.buffer, picture.mimeType);
-    picture = await websiteFrame(white.buffer, aspect);
-  }
+  const white = await whitenBackground(Buffer.from(made.imageBase64, 'base64'), made.mimeType);
+  const picture = await websiteFrame(white.buffer, aspect);
 
   setJobStage(job.id, 'Comparing with your photos');
   let check = NOT_CHECKED;
@@ -238,11 +227,11 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
       [
         ...images.map((i) => ({ inlineData: { mimeType: i.mimeType, data: i.base64 } })),
         { inlineData: { mimeType: picture.mimeType, data: picture.buffer.toString('base64') } },
-        { text: buildCheckPrompt({ product, sources, slot: isModel ? 'model' : 'angle', wanted: view ? view.instruction : `The piece ${plan.worn}, at its true size, on ${modelPerson(state.model.who)} who is modestly dressed.`, extra: facts }) },
+        { text: buildCheckPrompt({ product, sources, wanted: view.instruction, extra: facts }) },
       ],
       AUDIT_TIMEOUT_MS, spend(MODEL_AUDIT_STRONG), {} as never
     );
-    check = readCheck(raw, isModel ? 'model' : 'angle');
+    check = readCheck(raw);
   } catch (err) {
     // The picture is paid for, so it is kept and marked as not checked.
     logEvent('catalogue.check_failed', { mediaId: media.id, detail: debugDetail(err) });

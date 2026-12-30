@@ -1,12 +1,12 @@
-// Prompts for the website catalogue: extra product angles, the photo worn by a
-// model, and the check that compares each picture with the store's own photos.
+// Prompts for the website catalogue: three product angle photos and the check
+// that compares each picture with the store's own photos.
 //
 // The one rule behind all of them: the photos the store took are the only
 // source of truth about the piece. A new camera angle may change the viewpoint,
 // never the jewellery.
 
 import type { Product } from '../db/products';
-import type { CatalogueView, ModelWho } from '../catalog/catalogueViews';
+import type { CatalogueView } from '../catalog/catalogueViews';
 import { describeItemType, parseLengthInches, resolveCategory, setPieces } from '../catalog/taxonomy';
 import { buildFixBlock } from '../catalog/fixes';
 import { buildStaffTagsBlock } from '../catalog/tags';
@@ -14,8 +14,8 @@ import { buildStaffTagsBlock } from '../catalog/tags';
 export interface CatalogueSource {
   /** What the picture shows, e.g. "main photo", "Side profile". */
   label: string;
-  /** 'store' = taken by the store. 'approved' = made here and approved by a manager. */
-  origin: 'store' | 'approved';
+  /** 'store' = taken by the store. */
+  origin: 'store';
 }
 
 function normalized(itemType: string): string {
@@ -68,7 +68,7 @@ function factsBlock(product: Product): string {
 
 function sourcesBlock(sources: CatalogueSource[]): string {
   return sources
-    .map((s, i) => `- Image ${i + 1}: ${s.label} (${s.origin === 'store' ? "the store's own photo - the truth" : 'an approved catalogue photo of the same piece'})`)
+    .map((s, i) => `- Image ${i + 1}: ${s.label} (the store's own photo - the truth)`)
     .join('\n');
 }
 
@@ -117,41 +117,6 @@ WEBSITE FRAMING - the same for every photo of this piece:
 - Exactly one photo. Not a collage, and not two views side by side.${input.extra ?? ''}${buildFixBlock(input.fixCodes ?? [], input.fixNote ?? '')}`;
 }
 
-/** Always an adult, whatever the piece: children's jewellery is worn by a woman too. */
-export function modelPerson(who: ModelWho): string {
-  return who === 'male' ? 'an adult Indian man' : 'an adult Indian woman';
-}
-
-export function buildModelPrompt(input: PromptInput & { worn: string; who: ModelWho }): string {
-  const { product } = input;
-  const person = modelPerson(input.who);
-  return `Photograph this exact piece of jewellery being worn, for a jewellery website.
-
-THE IMAGES YOU ARE GIVEN:
-${sourcesBlock(input.sources)}
-
-THE PIECE:
-${factsBlock(product)}
-
-THE PERSON:
-- ${person}, about 30 years old and clearly an adult. Never a child or a teenager, even when the piece is made for children.
-- Natural skin with real texture and a calm expression. Not a celebrity and not a recognisable person.
-- Modestly dressed: ${input.who === 'male' ? 'a plain kurta or shirt' : 'a plain high-neck kurta or blouse with sleeves'} in one solid colour, shoulders, chest and midriff covered. If the piece needs open space, only the neck, ear or hand that wears it is uncovered.
-- The piece is ${input.worn}.
-- The person wears no other jewellery.
-
-${buildIdentityLock(product)}
-
-TRUE SIZE - as important as the design:
-- Use the size and weight above. The piece must look exactly that large against a real adult body, never enlarged to show off detail.
-- A necklace or mangalsutra falls at its real length. Small pieces stay small.
-
-THE PHOTO:
-- Plain, softly lit warm-grey studio background, natural light, sharp focus on the piece.
-- Keep the whole piece inside the middle two thirds of the width, so the photo can also be cropped to a tall phone format.
-- One photo. No text, logo, border or collage.${input.extra ?? ''}${buildFixBlock(input.fixCodes ?? [], input.fixNote ?? '')}`;
-}
-
 // ---------------------------------------------------------------------------
 // The check
 // ---------------------------------------------------------------------------
@@ -169,15 +134,11 @@ export const CATALOGUE_CHECKS: Record<string, string> = {
   pieceCount: 'The number of pieces is different',
   nothingInvented: 'Something was added that the real piece does not have',
   viewIsRight: 'It is not the view that was asked for',
-  trueSize: 'The size on the person does not look real',
-  rightModel: 'The person is not the adult model that was asked for, or is not modestly dressed',
 };
 
-const MODEL_ONLY = ['trueSize', 'rightModel'];
-
-export function buildCheckPrompt(input: { product: Product; sources: CatalogueSource[]; slot: 'angle' | 'model'; wanted: string; extra?: string }): string {
+export function buildCheckPrompt(input: { product: Product; sources: CatalogueSource[]; wanted: string; extra?: string }): string {
   const last = input.sources.length + 1;
-  return `You compare jewellery photos for a store. Images 1 to ${input.sources.length} show the real piece. Image ${last} is a new picture that must show the same piece from ${input.slot === 'model' ? 'a person wearing it' : 'another angle'}.
+  return `You compare jewellery photos for a store. Images 1 to ${input.sources.length} show the real piece. Image ${last} is a new picture that must show the same piece from another angle.
 
 ${sourcesBlock(input.sources)}
 
@@ -189,7 +150,7 @@ ${input.extra ?? ''}
 A different viewpoint is expected and is not a mistake. A different piece is. Count the beads, tassels, stones, prongs and strands you can see in both before you answer. For each check answer true (it matches), false (it is wrong) or null (it cannot be seen in one of the pictures). Use null instead of guessing.
 
 Checks:
-${Object.entries(CATALOGUE_CHECKS).filter(([k]) => input.slot === 'model' || !MODEL_ONLY.includes(k)).map(([k, v]) => `- ${k}: false when ${v.charAt(0).toLowerCase()}${v.slice(1)}`).join('\n')}
+${Object.entries(CATALOGUE_CHECKS).map(([k, v]) => `- ${k}: false when ${v.charAt(0).toLowerCase()}${v.slice(1)}`).join('\n')}
 
 Answer only with JSON: {"checks": {"samePiece": true, ...}, "problems": ["short plain sentence about each mistake, with counts where possible"]}`;
 }
@@ -203,12 +164,12 @@ export interface CatalogueCheck {
 }
 
 /** The model's answer, decided here: any single false flags the picture. */
-export function readCheck(raw: unknown, slot: 'angle' | 'model'): CatalogueCheck {
+export function readCheck(raw: unknown): CatalogueCheck {
   const checks = (raw as { checks?: Record<string, unknown> } | null)?.checks;
   if (!checks || typeof checks !== 'object') {
     return { status: 'unchecked', problems: ['The automatic check gave no answer. Compare it with the real photo yourself.'], unseen: [] };
   }
-  const keys = Object.keys(CATALOGUE_CHECKS).filter((k) => slot === 'model' || !MODEL_ONLY.includes(k));
+  const keys = Object.keys(CATALOGUE_CHECKS);
   const failed = keys.filter((k) => checks[k] === false);
   const unseen = keys.filter((k) => checks[k] !== false && checks[k] !== true);
   // The two answers that must be a clear yes: nothing else means much without them.

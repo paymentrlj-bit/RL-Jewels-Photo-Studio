@@ -324,7 +324,7 @@ const MIGRATIONS: Migration[] = [
   },
   {
     version: 13,
-    name: 'website catalogue: three angles and a model photo per piece',
+    name: 'website catalogue: three product angle photos per piece',
     up: `
       -- One row per picture that was asked for. Rows are never reused:
       -- making one again adds a row, and the newest one that still matches the
@@ -332,10 +332,9 @@ const MIGRATIONS: Migration[] = [
       CREATE TABLE catalogue_media (
         id            TEXT PRIMARY KEY,
         product_id    TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-        slot          TEXT NOT NULL,               -- angle1|angle2|angle3|extra|model
-        view          TEXT NOT NULL DEFAULT '',    -- catalog/catalogueViews.ts code, or who wears it
+        slot          TEXT NOT NULL,               -- angle1|angle2|angle3
+        view          TEXT NOT NULL DEFAULT '',    -- catalog/catalogueViews.ts code
         ref_version   TEXT NOT NULL,               -- fingerprint of photos + details it was made from
-        depends_on    TEXT NOT NULL DEFAULT '',    -- the approved rows a model photo was made from
         status        TEXT NOT NULL DEFAULT 'pending', -- pending|ready|approved|failed|dismissed
         photo_id      TEXT REFERENCES photos(id) ON DELETE SET NULL,
         job_id        TEXT NOT NULL DEFAULT '',
@@ -364,11 +363,9 @@ const MIGRATIONS: Migration[] = [
 
       -- What staff chose for a piece. '' = not chosen, the usual rule applies.
       -- angle3_view: the close-up, because the third side cannot be photographed.
-      -- model: 'female' or 'male'.
       CREATE TABLE catalogue_choices (
         product_id  TEXT PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
-        angle3_view TEXT NOT NULL DEFAULT '',
-        model       TEXT NOT NULL DEFAULT ''
+        angle3_view TEXT NOT NULL DEFAULT ''
       );
     `,
   },

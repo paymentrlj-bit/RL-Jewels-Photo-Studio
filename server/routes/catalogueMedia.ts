@@ -1,6 +1,6 @@
-// Website catalogue: three product photos, then one worn by a model.
+// Website catalogue: three product angle photos per piece.
 //
-// Each step opens only when a person has approved the one before it. The rules
+// Each photo is approved by a person before the piece is complete. The rules
 // live in db/catalogueMedia.ts and are applied here on every request, so the
 // buttons on the screen are a convenience and never the safeguard.
 
@@ -10,7 +10,7 @@ import { requireAuth, requireManager, type AuthenticatedRequest } from '../auth/
 import { config, isGeminiConfigured } from '../config';
 import { listProducts } from '../db/products';
 import {
-  approveMedia, catalogueState, createMedia, dismissMedia, getMedia, labelReference, setAngle3Choice, setModelChoice, updateMedia, whyNot,
+  approveMedia, catalogueState, createMedia, dismissMedia, getMedia, labelReference, setAngle3Choice, updateMedia, whyNot,
   CATALOGUE_STATUSES, MAX_TRIES_PER_SLOT,
   type CatalogueState, type SlotState,
 } from '../db/catalogueMedia';
@@ -40,7 +40,7 @@ function presentSlot(slot: SlotState) {
 
 /** What the screen was showing. Sent back with a request, so nobody pays for something other than what they saw. */
 function seen(state: CatalogueState): string {
-  return `${state.version}:${state.model.who}`;
+  return state.version;
 }
 
 function present(state: CatalogueState) {
@@ -58,7 +58,6 @@ function present(state: CatalogueState) {
       size: [product.measuredSize, product.size].find((v) => /\d/.test(v)) ?? '', weight: product.netWeightGrams || product.grossWeightGrams,
     },
     version: seen(state),
-    model: state.model,
     originalPhotoId: state.original?.id ?? null,
     references: state.references.map((r) => ({ photoId: r.photo.id, view: r.view })),
     thirdView: { code: state.views.angle3.code, label: state.views.angle3.label, askFor: state.views.angle3.askFor ?? '' },
@@ -66,7 +65,7 @@ function present(state: CatalogueState) {
     usingCloseUp: state.usingCloseUp,
     missing: state.missing,
     anglesApproved: state.anglesApproved,
-    modelApproved: state.modelApproved,
+    complete: state.complete,
     maxTries: MAX_TRIES_PER_SLOT,
     costInr: usd === null ? null : Math.round(usd * config.usdToInrRate * 10) / 10,
     slots: Object.fromEntries(MEDIA_SLOTS.map((s) => [s, presentSlot(state.slots[s])])),
@@ -94,7 +93,7 @@ catalogueMediaRouter.get('/catalogue/pieces', (req, res) => {
       return {
         id: p.id, cpc: p.cpc, itemType: p.itemType, photoId: s.original?.id ?? null,
         approvedPhotos: s.missing.length ? 0 : ANGLE_SLOTS.filter((a) => s.slots[a].status === 'approved').length,
-        modelApproved: s.modelApproved,
+        complete: s.complete,
         toReview: all.filter((x) => x.status === 'ready').length,
         busy: all.some((x) => x.status === 'waiting' || x.status === 'working'),
         needs: s.missing[0]?.message ?? '',
@@ -173,19 +172,6 @@ catalogueMediaRouter.post('/products/:id/catalogue/third-view', requireManager, 
   send(res, state.product.id);
 });
 
-catalogueMediaRouter.post('/products/:id/catalogue/model', requireManager, (req: AuthenticatedRequest, res) => {
-  const state = load(req, res);
-  if (!state) return;
-  const who = req.body?.who;
-  if (who !== 'female' && who !== 'male') {
-    res.status(400).json({ error: 'Choose a female or a male model.' });
-    return;
-  }
-  setModelChoice(state.product.id, who);
-  logEvent('catalogue.model_chosen', { productId: state.product.id, who, before: state.model.who }, actorFrom(req.user));
-  send(res, state.product.id);
-});
-
 // ---------------------------------------------------------------------------
 // Making, approving, going back
 // ---------------------------------------------------------------------------
@@ -221,9 +207,8 @@ catalogueMediaRouter.post('/products/:id/catalogue/make', requireManager, (req: 
   const fixCodes = Array.isArray(req.body?.issues) ? (req.body.issues as unknown[]).map(String).filter(isFixCode) : [];
   const fixNote = cleanNote(req.body?.note);
   for (const slot of slots as MediaSlot[]) {
-    const dependsOn = slot === 'model' ? ANGLE_SLOTS.map((s) => state.slots[s].media!.id).join(',') : '';
     const media = createMedia({
-      productId: state.product.id, slot, view: state.slots[slot].view, refVersion: state.version, dependsOn,
+      productId: state.product.id, slot, view: state.slots[slot].view, refVersion: state.version,
       fixCodes, fixNote, isTest: config.catalogueMedia === 'test', createdBy: req.user!.id,
     });
     // Behind the shoot photos on purpose: a customer's piece on the counter comes first.
@@ -248,7 +233,7 @@ catalogueMediaRouter.post('/catalogue/media/:mediaId/approve', requireManager, (
   }
   const slot = currentSlot(state, media.id);
   if (!slot || state.missing.length) {
-    res.status(409).json({ error: state.missing[0]?.message ?? 'This picture is out of date: the photos, details or an earlier approval changed.', code: 'OUTDATED' });
+    res.status(409).json({ error: state.missing[0]?.message ?? 'This picture is out of date: the photos or details changed.', code: 'OUTDATED' });
     return;
   }
   if (slot.status !== 'ready') {

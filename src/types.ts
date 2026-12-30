@@ -211,12 +211,12 @@ export const STATUS_LABELS: Record<ProductStatus, string> = {
 };
 
 export type CatalogueMode = 'off' | 'test' | 'live';
-export type CatalogueSlotName = 'angle1' | 'angle2' | 'angle3' | 'extra' | 'model';
+export type CatalogueSlotName = 'angle1' | 'angle2' | 'angle3';
 
 export interface CatalogueSlot {
   slot: CatalogueSlotName;
   label: string;
-  status: 'locked' | 'empty' | 'waiting' | 'working' | 'ready' | 'approved' | 'failed';
+  status: 'empty' | 'waiting' | 'working' | 'ready' | 'approved' | 'failed';
   ahead: number;
   tries: number;
   canGoBack: boolean;
@@ -236,8 +236,6 @@ export interface CataloguePiece {
   held: string;
   piece: { id: string; cpc: string; itemType: string; purity: string; status: string; size: string; weight: string };
   version: string;
-  /** Who wears it, and what that was decided from. */
-  model: { who: 'female' | 'male'; from: 'manager' | 'gents' | 'ladies' | 'kids' | 'not_marked' };
   originalPhotoId: string | null;
   references: { photoId: string; view: string }[];
   thirdView: { code: string; label: string; askFor: string };
@@ -245,7 +243,7 @@ export interface CataloguePiece {
   usingCloseUp: boolean;
   missing: { code: string; message: string }[];
   anglesApproved: boolean;
-  modelApproved: boolean;
+  complete: boolean;
   maxTries: number;
   /** Estimate per picture. Null = the price is not known. */
   costInr: number | null;
@@ -258,7 +256,7 @@ export interface CatalogueRow {
   itemType: string;
   photoId: string | null;
   approvedPhotos: number;
-  modelApproved: boolean;
+  complete: boolean;
   toReview: number;
   busy: boolean;
   needs: string;
