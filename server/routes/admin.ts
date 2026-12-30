@@ -36,6 +36,7 @@ import { COSTS_ARE_CALIBRATED } from '../ai/client';
 import { getUsdToInrRate } from '../integrations/exchangeRate';
 import { AUDIT_CHECKS } from '../ai/operations';
 import { isAxiomConfigured, isDriveConfigured, config } from '../config';
+import { getMaintenance, setMaintenance } from '../maintenance';
 import { getReorganizeReport, startReorganize } from '../integrations/driveReorganize';
 
 export const adminRouter = express.Router();
@@ -158,6 +159,20 @@ adminRouter.patch('/users/:id', async (req: AuthenticatedRequest, res) => {
 // ---------------------------------------------------------------------------
 // The enhance prompt
 // ---------------------------------------------------------------------------
+
+adminRouter.get('/maintenance', (_req, res) => {
+  res.json({ ...getMaintenance(), queue: queueDepth() });
+});
+
+adminRouter.put('/maintenance', (req: AuthenticatedRequest, res) => {
+  if (typeof req.body?.on !== 'boolean') {
+    res.status(400).json({ error: 'Say whether maintenance should be on or off.' });
+    return;
+  }
+  const state = setMaintenance(req.body.on, req.user!.username);
+  logEvent('admin.maintenance_changed', { on: state.on }, actorFrom(req.user));
+  res.json({ ...state, queue: queueDepth() });
+});
 
 adminRouter.get('/prompt', (_req, res) => {
   res.json(getEnhancePromptState());

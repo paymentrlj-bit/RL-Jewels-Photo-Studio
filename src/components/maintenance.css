@@ -1,0 +1,12 @@
+.rlj-maintenance{position:fixed;inset:0;z-index:100;overflow:auto;background:radial-gradient(ellipse at 50% 35%,#401c29,#190f17 65%,#120c12);color:#fff6e8;font-family:Georgia,serif;min-height:100svh;display:grid;place-items:center;text-align:center}
+.rlj-maintenance main{width:min(92%,860px);padding:38px 12px}
+.rlj-maintenance-brand{letter-spacing:.22em;font:600 14px/2 Arial,sans-serif;color:#e5cead}
+.rlj-maintenance-mark{margin:0 auto 35px;border:1px solid #ac8859;transform:rotate(45deg);width:36px;height:36px;position:relative}
+.rlj-maintenance-mark:after{content:"";position:absolute;inset:6px;border:1px solid #e9d9b4}
+.rlj-maintenance h1{font-weight:400;font-size:clamp(36px,6.3vw,80px);line-height:normal;letter-spacing:-.045em;margin:22px 0 18px}
+.rlj-maintenance-name{font-size:clamp(23px,3.3vw,42px);line-height:normal;font-style:italic;color:#eccfa2;background:linear-gradient(105deg,#c89c71 25%,#fff2ce 46%,#ccaa81 65%);background-size:220% auto;background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:rlj-maintenance-shine 4s ease-in-out infinite alternate}
+.rlj-maintenance p{font:16px/1.6 Arial,sans-serif;color:#dcced0;margin-top:36px}
+.rlj-maintenance button{position:absolute;right:12px;bottom:12px;min-height:44px;padding:0 12px;font:13px Arial,sans-serif;color:#a8959a}
+.rlj-maintenance button:hover{color:#fff6e8}
+@keyframes rlj-maintenance-shine{from{background-position:0% center}to{background-position:100% center}}
+@media(prefers-reduced-motion:reduce){.rlj-maintenance-name{animation:none}}

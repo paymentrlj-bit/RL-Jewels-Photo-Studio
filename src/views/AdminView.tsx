@@ -3,15 +3,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PasswordInput } from '../components/PasswordInput';
 import { makeTemporaryPassword } from '../utils/passwords';
-import { Users, Wand2, BarChart3, AlertTriangle, Check, UserPlus, RotateCcw, KeyRound, FolderTree } from 'lucide-react';
-import { api, ApiError, type AnalyticsSummary, type MetaFeedStatus, type ReorganizeReport } from '../api';
+import { Users, Wand2, BarChart3, AlertTriangle, Check, UserPlus, RotateCcw, KeyRound, FolderTree, Wrench } from 'lucide-react';
+import { api, ApiError, type AnalyticsSummary, type MetaFeedStatus, type MaintenanceStatus, type ReorganizeReport } from '../api';
 import { SimilarList } from '../components/SimilarList';
 import { TelegramSetup } from '../components/TelegramSetup';
 import { AUDIT_CHECK_FAILURE_LABELS, ROLE_LABELS, type Role } from '../types';
 import type { SessionUser } from '../types';
 import { AUDIT_CHECK_LABELS } from '../types';
 
-type Tab = 'insights' | 'staff' | 'prompt' | 'drive';
+type Tab = 'insights' | 'staff' | 'prompt' | 'drive' | 'maintenance';
+
+interface AdminViewProps {
+  maintenance: boolean;
+  onMaintenanceChange: (on: boolean) => Promise<MaintenanceStatus>;
+}
 
 // What to tell someone whose pieces keep failing the same check - the fixes
 // that live at the counter rather than in the prompt.
@@ -24,17 +29,18 @@ const COACHING: Record<string, string> = {
   clearlyIdentifiableCategory: 'Lay the piece out the way the shooting tip says.',
 };
 
-export const AdminView: React.FC = () => {
+export const AdminView: React.FC<AdminViewProps> = ({ maintenance, onMaintenanceChange }) => {
   const [tab, setTab] = useState<Tab>('insights');
 
   return (
     <div className="space-y-6">
-      <nav className="flex gap-1 rounded-xl bg-stone-100 p-1">
+      <nav className="flex gap-1 overflow-x-auto rounded-xl bg-stone-100 p-1">
         {([
           ['insights', 'Insights', BarChart3],
           ['staff', 'Staff accounts', Users],
           ['prompt', 'Enhance prompt', Wand2],
           ['drive', 'Drive', FolderTree],
+          ['maintenance', 'Maintenance', Wrench],
         ] as const).map(([key, label, Icon]) => (
           <button
             key={key}
@@ -53,6 +59,59 @@ export const AdminView: React.FC = () => {
       {tab === 'staff' && <StaffPanel />}
       {tab === 'prompt' && <PromptPanel />}
       {tab === 'drive' && <DrivePanel />}
+      {tab === 'maintenance' && <MaintenancePanel on={maintenance} onChange={onMaintenanceChange} />}
+    </div>
+  );
+};
+
+const MaintenancePanel: React.FC<{ on: boolean; onChange: (on: boolean) => Promise<MaintenanceStatus> }> = ({ on, onChange }) => {
+  const [status, setStatus] = useState<MaintenanceStatus | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.maintenance().then(setStatus).catch(() => undefined);
+  }, [on]);
+
+  const change = async (next: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setStatus(await onChange(next));
+      setConfirming(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not change maintenance mode.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
+      <h2 className="font-semibold text-stone-900">Maintenance is {on ? 'on' : 'off'}</h2>
+      <p className="text-sm text-stone-600">
+        While it is on, everyone except admins sees a full-screen “Development under process” notice. Photos already waiting stay in the
+        queue and carry on when it is turned off. This is separate from Gemini credit: turning it off does not add credit.
+      </p>
+      {on && status?.since && (
+        <p className="text-sm text-stone-600">
+          On since {new Date(status.since).toLocaleString('en-IN')}{status.by ? ` by ${status.by}` : ''}.
+        </p>
+      )}
+      {status && <p className="text-sm text-stone-600">{status.queue.queued} waiting, {status.queue.running} still finishing.</p>}
+      {error && <ErrorBox message={error} />}
+      {on ? (
+        <button type="button" disabled={busy} onClick={() => void change(false)} className="min-h-[44px] rounded-lg bg-[#601b31] px-4 text-sm font-medium text-white hover:bg-[#4a1526] disabled:opacity-60">Turn maintenance off</button>
+      ) : confirming ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-stone-900">Staff will not be able to use the studio. Continue?</span>
+          <button type="button" disabled={busy} onClick={() => void change(true)} className="min-h-[44px] rounded-lg bg-[#601b31] px-4 text-sm font-medium text-white hover:bg-[#4a1526] disabled:opacity-60">Yes, turn on</button>
+          <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="min-h-[44px] rounded-lg border border-stone-300 px-4 text-sm hover:bg-stone-50">Cancel</button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setConfirming(true)} className="min-h-[44px] rounded-lg bg-[#601b31] px-4 text-sm font-medium text-white hover:bg-[#4a1526]">Turn maintenance on</button>
+      )}
     </div>
   );
 };

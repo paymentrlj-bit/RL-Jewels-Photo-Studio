@@ -70,6 +70,7 @@ import { buildFaithfulImage, FaithfulUnavailableError } from '../imaging/faithfu
 import { cachedSegmentation, cachedInventory, cachedIdentity } from './groundingCache';
 import { reportBlockingIssue, clearBlockingIssue, getBlockingIssue } from './systemStatus';
 import { getEnhancePrompt } from '../settings';
+import { isMaintenanceOn } from '../maintenance';
 import { logEvent, newRequestId } from '../logging';
 import { runDriveExportJob } from './driveExportWorker';
 import {
@@ -143,6 +144,16 @@ async function workerLoop(workerId: string): Promise<void> {
   while (running) {
     let job: Job | null = null;
     try {
+      // Maintenance: hand out nothing new. Jobs stay queued exactly as they are,
+      // and whatever is already running finishes.
+      if (isMaintenanceOn()) {
+        await new Promise((r) => {
+          const timer = setTimeout(r, IDLE_POLL_MS);
+          timer.unref?.();
+          workerTimers.push(timer);
+        });
+        continue;
+      }
       // Out of credit or quota: every photo would pay for its early steps and
       // then fail. Hold the queue and let one job through every few minutes to
       // find out whether it has cleared (a success clears the banner).

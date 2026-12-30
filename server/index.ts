@@ -19,6 +19,7 @@ import { initDatabase, getDb, closeDatabase } from './db';
 import { ensureBootstrapAdmin } from './auth/users';
 import { initCpcMaster } from './integrations/cpcMaster';
 import { startWorkers, stopWorkers } from './queue/worker';
+import { maintenanceGate } from './maintenance';
 import { proCallsToday } from './ai/client';
 import { startDailySummarySender } from './integrations/telegram';
 import { rehomeProductsByShootDate } from './db/products';
@@ -83,6 +84,7 @@ export function createApp(): express.Express {
   app.use(publicRouter);
 
   app.use('/api', authRouter);
+  app.use('/api', maintenanceGate);
   app.use('/api', productsRouter);
   app.use('/api', catalogRouter);
   app.use('/api', similarRouter);

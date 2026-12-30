@@ -1,7 +1,7 @@
 import { StudioStatus } from './components/StudioStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, WifiOff, AlertTriangle, RefreshCw } from 'lucide-react';
-import { api, ApiError, setUnauthorizedHandler } from './api';
+import { Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, Wrench, WifiOff, AlertTriangle, RefreshCw } from 'lucide-react';
+import { api, ApiError, setMaintenanceHandler, setUnauthorizedHandler } from './api';
 import type { Batch, BlockingIssue, HealthFeatures, Product, QueueDepth, SessionUser } from './types';
 import { ShootView } from './views/ShootView';
 import { ReviewView } from './views/ReviewView';
@@ -11,6 +11,7 @@ import { ArchiveView } from './views/ArchiveView';
 import { AdminView } from './views/AdminView';
 import { LoginView } from './views/LoginView';
 import { BrandLogo } from './components/BrandLogo';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { ChangePasswordDialog } from './components/ChangePasswordDialog';
 import { useNetworkStatus } from './utils/useNetworkStatus';
 
@@ -43,6 +44,8 @@ function linkify(text: string): React.ReactNode {
 // How often an open tab checks whether the server has a newer build. Staff
 // keep the app open all day, so without this a deploy never reaches them.
 const VERSION_CHECK_MS = 60_000;
+// During maintenance the same check runs faster, so staff get back in within seconds of it ending.
+const MAINTENANCE_CHECK_MS = 5_000;
 
 export default function App() {
   const { isOnline } = useNetworkStatus();
@@ -66,6 +69,22 @@ export default function App() {
   // an empty screen that silently fails every action.
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null));
+    setMaintenanceHandler(() => setMaintenance(true));
+  }, []);
+
+  // Maintenance shuts out everyone but admins. The server enforces it; this
+  // only decides which screen to show.
+  const [maintenance, setMaintenance] = useState(false);
+  const [adminSignIn, setAdminSignIn] = useState(false);
+  const [showStaffScreen, setShowStaffScreen] = useState(false);
+  const shutOut = maintenance && !user?.isAdmin;
+  // Once the app has been shown it stays mounted under the maintenance screen,
+  // so a photo someone was in the middle of is still there afterwards.
+  const appShown = useRef(false);
+  const changeMaintenance = useCallback(async (on: boolean) => {
+    const state = await api.setMaintenance(on);
+    setMaintenance(state.on);
+    return state;
   }, []);
 
   // The build this tab loaded, and whether the server now serves a newer one.
@@ -73,21 +92,28 @@ export default function App() {
   const [updateReady, setUpdateReady] = useState(false);
 
   useEffect(() => {
-    api.session().then(setUser).catch(() => setUser(null)).finally(() => setCheckingSession(false));
-    api.health().then((h) => {
+    // Both are awaited, so nobody sees the sign-in form flash up before the maintenance screen.
+    const session = api.session().then(setUser).catch(() => setUser(null));
+    const health = api.health().then((h) => {
       setFeatures(h.features);
+      setMaintenance(h.maintenance === true);
       loadedBuild.current = h.build ?? null;
     }).catch(() => undefined);
+    void Promise.all([session, health]).finally(() => setCheckingSession(false));
+  }, []);
 
+  useEffect(() => {
     const timer = window.setInterval(() => {
       api.health().then((h) => {
+        // Missing when the phone is offline: keep what we last knew.
+        if (typeof h.maintenance === 'boolean') setMaintenance(h.maintenance);
         if (!h.build) return;
         if (!loadedBuild.current) loadedBuild.current = h.build;
         else if (h.build !== loadedBuild.current) setUpdateReady(true);
       }).catch(() => undefined);
-    }, VERSION_CHECK_MS);
+    }, maintenance ? MAINTENANCE_CHECK_MS : VERSION_CHECK_MS);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [maintenance]);
 
   // Forces a real update rather than trusting the service worker to notice
   // on its own - it should, but the browser's own timing for that is opaque
@@ -140,12 +166,12 @@ export default function App() {
       if (request !== latestRequest.current) return;
       // A transient poll failure should not throw an error banner up over a
       // working screen - only a real, repeatable problem is worth surfacing.
-      if (err instanceof ApiError && err.status !== 401) setError(err.message);
+      if (err instanceof ApiError && err.status !== 401 && err.code !== 'MAINTENANCE') setError(err.message);
     }
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || shutOut) return;
     api.currentBatch().then((data) => setBatch(data.batch)).catch(() => undefined);
 
     let timer: number;
@@ -173,7 +199,7 @@ export default function App() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [user, refresh]);
+  }, [user, shutOut, refresh]);
 
   const handleLogout = useCallback(async () => {
     await api.logout().catch(() => undefined);
@@ -202,7 +228,27 @@ export default function App() {
 
   if (checkingSession) return null;
 
-  if (!user) return <LoginView onSignedIn={setUser} aiConfigured={features?.ai ?? true} />;
+  const signedIn = (next: SessionUser) => {
+    setAdminSignIn(false);
+    setUser(next);
+  };
+  const maintenanceScreen = (
+    <MaintenanceScreen
+      actionLabel="Admin sign in"
+      onAction={() => {
+        setAdminSignIn(true);
+        if (user) void handleLogout();
+      }}
+    />
+  );
+
+  if (!user) {
+    appShown.current = false;
+    if (maintenance && !adminSignIn) return maintenanceScreen;
+    return <LoginView onSignedIn={signedIn} aiConfigured={features?.ai ?? true} />;
+  }
+  if (shutOut && !appShown.current) return maintenanceScreen;
+  appShown.current = true;
 
   const awaitingCount = products.filter((p) => p.status === 'awaiting_review').length;
   const problemCount = products.filter((p) => p.status === 'needs_reshoot' || p.status === 'needs_angle' || p.status === 'failed').length;
@@ -222,7 +268,12 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <>
+    {shutOut && maintenanceScreen}
+    {!shutOut && maintenance && showStaffScreen && (
+      <MaintenanceScreen actionLabel="Back to admin" onAction={() => setShowStaffScreen(false)} />
+    )}
+    <div className="min-h-screen bg-stone-50" inert={shutOut || (maintenance && showStaffScreen)}>
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -297,6 +348,25 @@ export default function App() {
           </div>
         )}
 
+        {maintenance && user.isAdmin && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 text-sm text-amber-950">
+            <Wrench className="w-4 h-4 shrink-0" />
+            <span className="flex-1 min-w-48">
+              <strong>Maintenance is on.</strong> Staff see the maintenance screen. Waiting photos are held safely and no new processing starts.
+            </span>
+            <button type="button" onClick={() => setShowStaffScreen(true)} className="min-h-[44px] rounded-lg border border-amber-400 px-4 font-medium hover:bg-amber-100">
+              See staff screen
+            </button>
+            <button
+              type="button"
+              onClick={() => { changeMaintenance(false).catch((err) => setError(err instanceof ApiError ? err.message : 'Could not turn maintenance off.')); }}
+              className="min-h-[44px] rounded-lg bg-[#601b31] px-4 font-medium text-white hover:bg-[#4a1526]"
+            >
+              Turn off
+            </button>
+          </div>
+        )}
+
         {/* Shown to every signed-in person, not just an admin: staff should
             know the queue has actually stopped moving and it isn't their
             fault, rather than keep shooting into it wondering why nothing
@@ -339,7 +409,7 @@ export default function App() {
 
         {tab === 'shoot' && (
           <StudioStatus queue={queue} review={awaitingCount} issues={problemCount}
-            status={!isOnline ? 'Offline' : error ? 'Refresh failed' : blockingIssue || features?.ai === false ? 'AI paused' : queue.running ? 'Processing' : queue.queued ? 'Waiting' : 'Idle'}
+            status={!isOnline ? 'Offline' : maintenance ? 'Maintenance' : error ? 'Refresh failed' : blockingIssue || features?.ai === false ? 'AI paused' : queue.running ? 'Processing' : queue.queued ? 'Waiting' : 'Idle'}
             onReview={() => setTab('review')} />
         )}
 
@@ -356,8 +426,9 @@ export default function App() {
         {tab === 'share' && canManage && <ShareView />}
         {tab === 'archive' && canManage && <ArchiveView isAdmin={user.isAdmin} />}
         {tab === 'export' && canManage && <ExportView driveConfigured={features?.driveExport ?? false} />}
-        {tab === 'admin' && user.isAdmin && <AdminView />}
+        {tab === 'admin' && user.isAdmin && <AdminView maintenance={maintenance} onMaintenanceChange={changeMaintenance} />}
       </main>
     </div>
+    </>
   );
 }

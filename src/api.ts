@@ -6,7 +6,7 @@ import type {
 } from './types';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public detail?: string) {
+  constructor(public status: number, message: string, public detail?: string, public code?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -17,6 +17,13 @@ export class ApiError extends Error {
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler;
+}
+
+// Set when the server says staff are shut out for maintenance, so an app that
+// was already open shows the maintenance screen on its next request.
+let onMaintenance: (() => void) | null = null;
+export function setMaintenanceHandler(handler: () => void): void {
+  onMaintenance = handler;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -44,7 +51,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const data = await response.json();
   if (!response.ok) {
-    throw new ApiError(response.status, data?.error || `Server returned ${response.status}.`, data?.debugDetail);
+    if (data?.code === 'MAINTENANCE') onMaintenance?.();
+    throw new ApiError(response.status, data?.error || `Server returned ${response.status}.`, data?.debugDetail, data?.code);
   }
   return data as T;
 }
@@ -59,14 +67,21 @@ export interface ReorganizeReport {
   sample: { name: string; from: string; to: string }[]; errors: string[];
 }
 
+export interface MaintenanceStatus { on: boolean; since: string | null; by: string | null; queue: QueueDepth }
+
 export const api = {
   // --- auth ---
-  health: () => request<{ status: string; features: HealthFeatures; erpMapping: string; build?: string }>('/health'),
+  health: () => request<{ status: string; features: HealthFeatures; erpMapping: string; build?: string; maintenance?: boolean }>('/health'),
   login: (username: string, password: string) => post<SessionUser>('/login', { username, password }),
   changeMyPassword: (currentPassword: string, newPassword: string) =>
     post<{ success: boolean }>('/me/password', { currentPassword, newPassword }),
   logout: () => post<{ success: boolean }>('/logout'),
   session: () => request<SessionUser>('/session'),
+
+  // --- maintenance (admin only) ---
+  maintenance: () => request<MaintenanceStatus>('/admin/maintenance'),
+  setMaintenance: (on: boolean) =>
+    request<MaintenanceStatus>('/admin/maintenance', { method: 'PUT', body: JSON.stringify({ on }) }),
 
   // --- batches ---
   currentBatch: () => request<{ batch: Batch }>('/batches/current'),
@@ -98,7 +113,7 @@ export const api = {
       try {
         return await request<{ product: Product }>('/shoot', { method: 'POST', body, signal: controller.signal });
       } catch (err) {
-        if (attempt >= 2 || (err instanceof ApiError && ![408, 502, 503, 504].includes(err.status))) throw err;
+        if (attempt >= 2 || (err instanceof ApiError && err.code === 'MAINTENANCE') || (err instanceof ApiError && ![408, 502, 503, 504].includes(err.status))) throw err;
       } finally {
         window.clearTimeout(timer);
       }

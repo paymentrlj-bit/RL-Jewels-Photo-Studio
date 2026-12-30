@@ -5,6 +5,7 @@ import { setSessionCookie, clearSessionCookie, getSessionUser, requireAuth, type
 import { checkLockout, recordLoginAttempt } from '../auth/rateLimit';
 import { logEvent, actorFrom } from '../logging';
 import { frontendBuildId } from '../buildInfo';
+import { isMaintenanceOn } from '../maintenance';
 import { isGeminiConfigured, isDriveConfigured, isAxiomConfigured, config } from '../config';
 
 export const authRouter = express.Router();
@@ -122,5 +123,6 @@ authRouter.get('/health', (_req, res) => {
     },
     erpMapping: config.erpMapping,
     build: frontendBuildId(),
+    maintenance: isMaintenanceOn(),
   });
 });
