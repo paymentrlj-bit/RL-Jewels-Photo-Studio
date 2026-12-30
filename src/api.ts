@@ -3,6 +3,7 @@
 
 import type {
   Product, Batch, SessionUser, CpcLookupResult, QueueDepth, HealthFeatures, BlockingIssue,
+  CatalogueMode, CataloguePiece, CatalogueRow, CatalogueSlotName,
 } from './types';
 
 export class ApiError extends Error {
@@ -148,6 +149,22 @@ export const api = {
     post<{ product: Product; photoId: string; jobId: string }>(`/products/${id}/angle`, { imageBase64 }),
 
   photoUrl: (photoId: string) => `/api/photos/${photoId}`,
+
+  // --- website catalogue ---
+  cataloguePieces: (search: string) =>
+    request<{ mode: CatalogueMode; pieces: CatalogueRow[] }>(`/catalogue/pieces?search=${encodeURIComponent(search)}`),
+  catalogue: (id: string) => request<{ catalogue: CataloguePiece }>(`/products/${id}/catalogue`),
+  addCatalogueReference: (id: string, view: string, photo: { imageBase64: string } | { photoId: string }) =>
+    post<{ catalogue: CataloguePiece }>(`/products/${id}/catalogue/reference`, { view, ...photo }),
+  chooseThirdView: (id: string, closeUp: boolean) =>
+    post<{ catalogue: CataloguePiece }>(`/products/${id}/catalogue/third-view`, { closeUp }),
+  chooseCatalogueModel: (id: string, who: 'female' | 'male') =>
+    post<{ catalogue: CataloguePiece }>(`/products/${id}/catalogue/model`, { who }),
+  makeCatalogue: (piece: CataloguePiece, slots: CatalogueSlotName[], issues: string[] = [], note = '') =>
+    post<{ catalogue: CataloguePiece }>(`/products/${piece.piece.id}/catalogue/make`, { slots, issues, note, version: piece.version }),
+  approveCatalogue: (mediaId: string, compared: boolean) =>
+    post<{ catalogue: CataloguePiece }>(`/catalogue/media/${mediaId}/approve`, { compared }),
+  catalogueGoBack: (mediaId: string) => post<{ catalogue: CataloguePiece }>(`/catalogue/media/${mediaId}/go-back`),
 
   // --- queue ---
   queueStatus: () => request<{ depth: QueueDepth; productCounts: Record<string, number>; blockingIssue: BlockingIssue | null }>('/queue/status'),

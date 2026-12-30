@@ -20,7 +20,8 @@ import { getDb, newId, nowIso } from '../db';
 // 'cutout' is the real photo cut out onto white, stored next to an AI render
 // that passed so the reviewer can compare the two and choose.
 // 'airender' is an AI version that failed its own check, kept so the reviewer can see it.
-export type PhotoKind = 'original' | 'processed' | 'angle' | 'cutout' | 'airender';
+// 'catalogue' and 'model' belong to the website catalogue (db/catalogueMedia.ts).
+export type PhotoKind = 'original' | 'processed' | 'angle' | 'cutout' | 'airender' | 'catalogue' | 'model';
 // 'faithful' marks a processed photo cut out of the original's own pixels
 // (imaging/faithful.ts) rather than generated.
 export type PhotoSource = 'upload' | 'phone_camera' | 'dslr' | 'sample' | 'faithful';

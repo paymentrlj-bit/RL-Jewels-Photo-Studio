@@ -46,6 +46,16 @@ function numeric(name: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+export type CatalogueMode = 'off' | 'test' | 'live';
+
+export function catalogueMode(raw: string | undefined, production = isProduction): CatalogueMode {
+  const value = raw?.trim().toLowerCase();
+  if (value === 'live') return 'live';
+  if (value === 'test' && !production) return 'test';
+  if (value === 'test') console.warn('[config] CATALOGUE_MEDIA=test is ignored in production.');
+  return 'off';
+}
+
 // Everything the app persists - the SQLite database and every captured and
 // processed image - lives under one directory. One directory means one
 // volume mount in Docker, one thing to back up, and one path to change when
@@ -137,6 +147,14 @@ export const config = {
   // the mistakes staff keep correcting on this style. DESIGN_MEMORY=off to
   // compare without it.
   designMemory: process.env.DESIGN_MEMORY?.trim().toLowerCase() !== 'off',
+
+  // Website catalogue (three angles and a model photo). Every picture is paid
+  // for, so it stays off until someone switches it on:
+  //   CATALOGUE_MEDIA=live   real, paid AI pictures
+  //   CATALOGUE_MEDIA=test   free stand-ins marked TEST, for trying the screens;
+  //                          ignored in production so they can never be published
+  catalogueMedia: catalogueMode(process.env.CATALOGUE_MEDIA),
+  catalogueImageModel: optional('CATALOGUE_IMAGE_MODEL'),
 
   // Which ERP column mapping to use when exporting. See server/export/mappings/.
   // Config, not code, specifically so pointing this at the store's real ERP

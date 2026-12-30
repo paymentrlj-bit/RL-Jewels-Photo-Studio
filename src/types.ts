@@ -147,6 +147,8 @@ export interface HealthFeatures {
   ai: boolean;
   driveExport: boolean;
   axiomMirror: boolean;
+  /** Website catalogue: off, free test pictures, or real paid ones. */
+  catalogueMedia?: 'off' | 'test' | 'live';
 }
 
 // Human-readable labels for the audit checklist keys the server returns.
@@ -207,3 +209,57 @@ export const STATUS_LABELS: Record<ProductStatus, string> = {
   needs_reshoot: 'Needs reshoot',
   failed: 'Failed',
 };
+
+export type CatalogueMode = 'off' | 'test' | 'live';
+export type CatalogueSlotName = 'angle1' | 'angle2' | 'angle3' | 'extra' | 'model';
+
+export interface CatalogueSlot {
+  slot: CatalogueSlotName;
+  label: string;
+  status: 'locked' | 'empty' | 'waiting' | 'working' | 'ready' | 'approved' | 'failed';
+  ahead: number;
+  tries: number;
+  canGoBack: boolean;
+  outdated: number;
+  id: string | null;
+  photoId: string | null;
+  error: string;
+  check: { status: 'passed' | 'flagged' | 'unchecked'; problems: string[]; unseen: string[] } | null;
+  isTest: boolean;
+  stage: string;
+}
+
+export interface CataloguePiece {
+  mode: CatalogueMode;
+  aiReady: boolean;
+  /** Why waiting pictures are not moving, or ''. */
+  held: string;
+  piece: { id: string; cpc: string; itemType: string; purity: string; status: string; size: string; weight: string };
+  version: string;
+  /** Who wears it, and what that was decided from. */
+  model: { who: 'female' | 'male'; from: 'manager' | 'gents' | 'ladies' | 'kids' | 'not_marked' };
+  originalPhotoId: string | null;
+  references: { photoId: string; view: string }[];
+  thirdView: { code: string; label: string; askFor: string };
+  closeUp: { code: string; label: string };
+  usingCloseUp: boolean;
+  missing: { code: string; message: string }[];
+  anglesApproved: boolean;
+  modelApproved: boolean;
+  maxTries: number;
+  /** Estimate per picture. Null = the price is not known. */
+  costInr: number | null;
+  slots: Record<CatalogueSlotName, CatalogueSlot>;
+}
+
+export interface CatalogueRow {
+  id: string;
+  cpc: string;
+  itemType: string;
+  photoId: string | null;
+  approvedPhotos: number;
+  modelApproved: boolean;
+  toReview: number;
+  busy: boolean;
+  needs: string;
+}

@@ -72,6 +72,7 @@ import { reportBlockingIssue, clearBlockingIssue, getBlockingIssue } from './sys
 import { getEnhancePrompt } from '../settings';
 import { isMaintenanceOn } from '../maintenance';
 import { logEvent, newRequestId } from '../logging';
+import { runCatalogueMediaJob } from './catalogueMediaWorker';
 import { runDriveExportJob } from './driveExportWorker';
 import {
   claimNextJob,
@@ -92,6 +93,7 @@ import {
   recordMeasuredSize,
   applyGeneratedCopy,
   bumpAiRuns,
+  type ProductStatus,
 } from '../db/products';
 import { getLatestPhoto, listPhotos, saveImage, readImageBase64, readImageBuffer, imageExists } from '../storage/images';
 
@@ -138,6 +140,12 @@ export async function stopWorkers(): Promise<void> {
   while (activeWorkers > 0 && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 200));
   }
+}
+
+// A catalogue picture is extra work on a piece that is already approved: whatever
+// happens to it, the piece itself keeps its place in Review and Export.
+function setJobProductStatus(job: Job, status: ProductStatus): void {
+  if (job.type !== 'catalogue_media') setProductStatus(job.productId, status);
 }
 
 async function workerLoop(workerId: string): Promise<void> {
@@ -195,12 +203,12 @@ async function workerLoop(workerId: string): Promise<void> {
         reportBlockingIssue(billing ? 'billing_cap' : 'quota_exceeded', billing ? BILLING_REASON : QUOTA_REASON);
         logEvent(billing ? 'pipeline.billing_blocked' : 'pipeline.quota_exceeded', { workerId, jobId: job.id, errorMessage: debugDetail(err).slice(0, 400) });
         deferJob(job.id, debugDetail(err));
-        setProductStatus(job.productId, 'queued');
+        setJobProductStatus(job, 'queued');
         continue;
       }
       console.error(`[queue] ${workerId} crashed on job ${job.id}:`, err);
       const requeued = failJob(job.id, debugDetail(err), isTransientError(err));
-      if (!requeued) setProductStatus(job.productId, 'failed');
+      if (!requeued) setJobProductStatus(job, 'failed');
     } finally {
       activeWorkers--;
     }
@@ -225,7 +233,7 @@ async function runWithWatchdog(job: Job, workerId: string): Promise<void> {
       console.error(`[queue] ${workerId} abandoned job ${job.id}: no result after ${JOB_WATCHDOG_MS / 1000}s.`);
       logEvent('queue.job_stuck', { jobId: job.id, productId: job.productId, workerId, afterMs: JOB_WATCHDOG_MS });
       const requeued = failJob(job.id, 'The AI service did not answer in time - this job was stopped and retried.', true);
-      if (!requeued) setProductStatus(job.productId, 'failed');
+      if (!requeued) setJobProductStatus(job, 'failed');
     }
   } finally {
     if (timer) clearTimeout(timer);
@@ -239,6 +247,12 @@ async function runJob(job: Job, workerId: string): Promise<void> {
   // failure domains.
   if (job.type === 'drive_export') {
     await runDriveExportJob(job, workerId);
+    return;
+  }
+
+  // Has its own check for the key: test pictures need none.
+  if (job.type === 'catalogue_media') {
+    await runCatalogueMediaJob(job, workerId);
     return;
   }
 

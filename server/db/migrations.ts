@@ -322,6 +322,56 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE products ADD COLUMN measured_size TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    version: 13,
+    name: 'website catalogue: three angles and a model photo per piece',
+    up: `
+      -- One row per picture that was asked for. Rows are never reused:
+      -- making one again adds a row, and the newest one that still matches the
+      -- piece's photos and details (ref_version) is the current one.
+      CREATE TABLE catalogue_media (
+        id            TEXT PRIMARY KEY,
+        product_id    TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        slot          TEXT NOT NULL,               -- angle1|angle2|angle3|extra|model
+        view          TEXT NOT NULL DEFAULT '',    -- catalog/catalogueViews.ts code, or who wears it
+        ref_version   TEXT NOT NULL,               -- fingerprint of photos + details it was made from
+        depends_on    TEXT NOT NULL DEFAULT '',    -- the approved rows a model photo was made from
+        status        TEXT NOT NULL DEFAULT 'pending', -- pending|ready|approved|failed|dismissed
+        photo_id      TEXT REFERENCES photos(id) ON DELETE SET NULL,
+        job_id        TEXT NOT NULL DEFAULT '',
+        fix_codes     TEXT NOT NULL DEFAULT '[]',
+        fix_note      TEXT NOT NULL DEFAULT '',
+        check_result  TEXT NOT NULL DEFAULT '',    -- JSON of the automatic comparison
+        facts         TEXT NOT NULL DEFAULT '',    -- counted detail, reused by the next picture
+        error         TEXT NOT NULL DEFAULT '',
+        is_test       INTEGER NOT NULL DEFAULT 0,  -- 1 = made by the test generator, not the AI
+        cost_usd      REAL,                        -- NULL = not known
+        created_by    TEXT NOT NULL DEFAULT '',
+        created_at    TEXT NOT NULL,
+        finished_at   TEXT,
+        reviewed_by   TEXT NOT NULL DEFAULT '',
+        reviewed_at   TEXT
+      );
+      CREATE INDEX idx_catalogue_media_product ON catalogue_media(product_id, slot, created_at);
+
+      -- Which store photo shows which side of the piece.
+      CREATE TABLE catalogue_references (
+        photo_id   TEXT PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        view       TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      -- What staff chose for a piece. '' = not chosen, the usual rule applies.
+      -- angle3_view: the close-up, because the third side cannot be photographed.
+      -- model: 'female' or 'male'.
+      CREATE TABLE catalogue_choices (
+        product_id  TEXT PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+        angle3_view TEXT NOT NULL DEFAULT '',
+        model       TEXT NOT NULL DEFAULT ''
+      );
+    `,
+  },
 ];
 
 export function runMigrations(db: BetterSqlite3.Database): void {

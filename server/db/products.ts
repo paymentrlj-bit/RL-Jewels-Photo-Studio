@@ -286,6 +286,7 @@ export function createProduct(input: { createdBy: string; batchId?: string | nul
         item_type, purity, gender, size,
         gross_weight_grams, other_weight_grams, net_weight_grams,
         status, review_note, audit_checklist, audit_reason, model_used,
+        tags, staff_note,
         attempt_count, estimated_cost_usd, created_by, created_at, updated_at,
         approved_at, exported_at
       ) VALUES (
@@ -294,6 +295,7 @@ export function createProduct(input: { createdBy: string; batchId?: string | nul
         @item_type, @purity, @gender, @size,
         @gross_weight_grams, @other_weight_grams, @net_weight_grams,
         @status, @review_note, @audit_checklist, @audit_reason, @model_used,
+        @tags, @staff_note,
         @attempt_count, @estimated_cost_usd, @created_by, @created_at, @updated_at,
         @approved_at, @exported_at
       )`

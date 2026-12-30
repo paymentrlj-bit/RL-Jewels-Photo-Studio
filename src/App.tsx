@@ -1,10 +1,11 @@
 import { StudioStatus } from './components/StudioStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, Wrench, WifiOff, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, Wrench, WifiOff, Globe, AlertTriangle, RefreshCw } from 'lucide-react';
 import { api, ApiError, setMaintenanceHandler, setUnauthorizedHandler } from './api';
 import type { Batch, BlockingIssue, HealthFeatures, Product, QueueDepth, SessionUser } from './types';
 import { ShootView } from './views/ShootView';
 import { ReviewView } from './views/ReviewView';
+import { CatalogueView } from './views/CatalogueView';
 import { ExportView } from './views/ExportView';
 import { ShareView } from './views/ShareView';
 import { ArchiveView } from './views/ArchiveView';
@@ -15,7 +16,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { ChangePasswordDialog } from './components/ChangePasswordDialog';
 import { useNetworkStatus } from './utils/useNetworkStatus';
 
-type Tab = 'shoot' | 'review' | 'share' | 'archive' | 'export' | 'admin';
+type Tab = 'shoot' | 'review' | 'catalogue' | 'share' | 'archive' | 'export' | 'admin';
 
 // How often the queue and product lists refresh. Three seconds is frequent
 // enough that a finished photo appears while the staff member is still
@@ -263,6 +264,8 @@ export default function App() {
   const tabs: { key: Tab; label: string; icon: typeof Camera; badge?: number; adminOnly?: boolean; managerOnly?: boolean }[] = [
     { key: 'shoot', label: 'Shoot', icon: Camera, badge: toRetake.length },
     { key: 'review', label: 'Review', icon: ClipboardCheck, badge: awaitingCount + problemCount },
+    // Hidden until the server has it switched on (CATALOGUE_MEDIA).
+    ...(features?.catalogueMedia && features.catalogueMedia !== 'off' ? [{ key: 'catalogue' as const, label: 'Catalogue', icon: Globe, managerOnly: true }] : []),
     { key: 'export', label: 'Export', icon: PackageOpen, managerOnly: true },
     { key: 'share', label: 'Share', icon: Share2, managerOnly: true },
     { key: 'archive', label: 'Archive', icon: Archive, managerOnly: true },
@@ -425,6 +428,7 @@ export default function App() {
           />
         )}
         {tab === 'review' && <ReviewView products={products} onChanged={refresh} role={user.role} />}
+        {tab === 'catalogue' && canManage && <CatalogueView />}
         {tab === 'share' && canManage && <ShareView />}
         {tab === 'archive' && canManage && <ArchiveView isAdmin={user.isAdmin} />}
         {tab === 'export' && canManage && <ExportView driveConfigured={features?.driveExport ?? false} />}

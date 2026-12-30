@@ -15,7 +15,7 @@
 
 import { getDb, newId, nowIso } from '../db';
 
-export type JobType = 'enhance' | 'copy' | 'drive_export';
+export type JobType = 'enhance' | 'copy' | 'drive_export' | 'catalogue_media';
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'needs_reshoot';
 
 export interface Job {
@@ -274,6 +274,18 @@ export function getLatestJobForProduct(productId: string, type?: JobType): Job |
         .prepare('SELECT * FROM jobs WHERE product_id = ? ORDER BY created_at DESC LIMIT 1')
         .get(productId) as JobRow | undefined);
   return row ? toJob(row) : null;
+}
+
+/** How many waiting jobs a worker will take before this one. */
+export function jobsAhead(jobId: string): number {
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(*) AS n FROM jobs other JOIN jobs mine ON mine.id = ?
+        WHERE other.status = 'queued' AND other.id != mine.id
+          AND (other.priority > mine.priority OR (other.priority = mine.priority AND other.created_at < mine.created_at))`
+    )
+    .get(jobId) as { n: number };
+  return row.n;
 }
 
 export interface QueueDepth {

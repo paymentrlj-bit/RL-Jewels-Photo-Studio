@@ -120,6 +120,7 @@ authRouter.get('/health', (_req, res) => {
       ai: isGeminiConfigured(),
       driveExport: isDriveConfigured(),
       axiomMirror: isAxiomConfigured(),
+      catalogueMedia: config.catalogueMedia,
     },
     erpMapping: config.erpMapping,
     build: frontendBuildId(),
