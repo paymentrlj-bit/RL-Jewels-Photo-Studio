@@ -36,7 +36,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: 'same-origin',
   });
 
-  if (response.status === 401) {
+  // A 401 from sign-in itself means a wrong username or password, not an expired
+  // session: that answer falls through so the server's own message is shown.
+  if (response.status === 401 && path !== '/login') {
     onUnauthorized?.();
     throw new ApiError(401, 'Your session has expired. Please sign in again.');
   }
