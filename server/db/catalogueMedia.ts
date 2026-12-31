@@ -298,7 +298,8 @@ export function catalogueState(productId: string): CatalogueState | null {
 }
 
 /** Why a slot may not be made right now, or null when it may. */
-export function whyNot(state: CatalogueState, _slot: MediaSlot): string | null {
+export function whyNot(state: CatalogueState, slot: MediaSlot): string | null {
   if (state.missing.length) return state.missing[0].message;
+  if (slot !== 'angle1' && state.slots.angle1.status !== 'approved') return 'Approve the first photo before making other angles.';
   return null;
 }

@@ -194,6 +194,8 @@ catalogueMediaRouter.post('/products/:id/catalogue/make', requireManager, (req: 
     const issue = getBlockingIssue();
     if (issue && issue.code !== 'escalation_model_missing') return refuse(409, 'The AI account has no credit left. Nothing was sent.', 'NO_CREDIT');
   }
+  if (slots.includes('angle1') && slots.length > 1) return refuse(409, 'Make the first photo separately.', 'LOCKED');
+  if (slots.includes('angle1') && [state.slots.angle2,state.slots.angle3].some(s=>s.status==='working'||s.status==='waiting')) return refuse(409,'Wait for the other angles to finish.', 'BUSY');
   for (const slot of slots as MediaSlot[]) {
     const blocked = whyNot(state, slot);
     if (blocked) return refuse(409, blocked, 'LOCKED');

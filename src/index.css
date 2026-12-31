@@ -87,3 +87,137 @@
 .animate-pulse-glow {
   animation: pulseGlow 2s ease-in-out infinite;
 }
+
+/* Studio surfaces */
+.studioShell{--wine:#54172e;--paper:#f7f5f1;--line:#e7dfd6;background:var(--paper);color:#302429}
+.studioShell>header{background:#fffefa;border-color:var(--line);box-shadow:0 3px 20px #48243605}
+.studioName{font:24px Georgia,serif;color:var(--wine);white-space:nowrap}
+.studioName small,.studioTitle span,.studioBootTitle{display:block;font:600 10px/1.8 system-ui;letter-spacing:.22em;text-transform:uppercase}
+.studioTitle{margin:0 0 22px;display:flex;align-items:center;gap:22px;color:#805832}
+.studioTitle strong{order:-1;font:normal clamp(32px,3vw,48px)/1.1 Georgia,serif;letter-spacing:-.04em;color:#351620}
+.studioTitle:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,#d2b592,transparent)}
+.studioShell>main{padding-inline:clamp(16px,3vw,48px);max-width:1460px}
+.studioShell>header nav button{border-radius:12px}
+.studioShell>header nav button[aria-current]{background:var(--wine);color:white}
+.studioShell :is(button,a,input,select,textarea):focus-visible,.studioShell label:focus-within:has(input[type=file]){outline:3px solid #b68442;outline-offset:3px}
+.studioShell :is(input:not([type=range],[type=checkbox],[type=radio],[type=file]),select,textarea){border-color:#dcd2c8;border-radius:12px}
+.studioShell button:not(:disabled){cursor:pointer}
+.studioShell main :is(article,.rounded-2xl.bg-white,.rounded-xl.bg-white.border-stone-200){box-shadow:0 6px 22px #49233806}
+.studioShell .angleDesk{box-shadow:0 14px 40px #41213109;border-color:#e4dcd2}
+.studioShell .angleDesk header{background:linear-gradient(115deg,#321221,#621832);align-items:center;color:#fff9f0}
+.studioShell .angleDesk header span{font-size:11px;letter-spacing:.2em;color:#f9dcac}
+.studioShell .angleDesk aside{background:#fcfaf6;border-left:1px solid #ede6dd;padding:clamp(14px,2vw,28px)}
+.studioShell .angleDesk aside>small{font-size:11px;font-weight:700;letter-spacing:.2em;color:#825a31}
+.studioShell .angleDesk aside p{margin:16px 0;font-size:14px;line-height:1.6}
+.studioShell .angleDesk aside button{min-height:72px}
+.studioShell .angleDesk aside img{height:62px;width:56px;border-radius:7px;background:white}
+.studioShell .angleDesk button[aria-pressed=true]{background:#fff6e7;color:#591832;border-color:#bd8e54;box-shadow:inset 3px 0 #b68850}
+.studioShell .angleDesk :is(label,a){display:flex;justify-content:center;min-height:46px;margin-top:10px;font-weight:600;background:#591832;color:white;border:0}
+.studioShell .angleDesk input{accent-color:#641634}
+.studioShell .angleDesk main>div>div:first-child{height:clamp(320px,51vh,660px)!important}
+.studioSteps{display:flex;margin:16px 0;gap:8px}
+.studioSteps li{flex:1;display:flex;align-items:center;gap:10px;font:600 14px system-ui;color:#756a63;padding:10px;border-bottom:2px solid #ddd5ca}
+.studioSteps b{border-radius:50%;display:grid;place-items:center;width:30px;height:30px;background:#ece7e1;font-size:12px}
+.studioSteps [aria-current]{border-color:#681d37;color:#681d37}
+.studioSteps [aria-current] b{background:#681d37;color:white}
+.studioSteps [data-done=true]{border-color:#397665;color:#215c49}
+.studioGrid button{display:grid;grid-template-columns:1fr auto;padding:16px;border-radius:18px}
+.studioGrid button>span:first-child{grid-column:1/-1;width:100%;height:clamp(180px,26vh,300px);background:white}
+.studioGrid img{object-fit:contain}
+.studioSkeleton{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.studioSkeleton i{height:260px;border-radius:20px;background:linear-gradient(105deg,#ebe6df 30%,#fffaf4 50%,#ebe6df 70%);background-size:240% 100%}
+.studioLogin{background:radial-gradient(ellipse at 22% 10%,#762940,transparent 52%),linear-gradient(130deg,#381022,#1c0a14)}
+.studioLogin form{border-radius:24px;box-shadow:0 28px 100px #12071166;background:#fffdf9}
+.studioLogin form h1{font:32px Georgia,serif;color:#50162c}
+@media(min-width:1100px){
+ .studioShell{padding-left:222px}
+ .studioShell>header>div{max-width:1460px;padding:12px 42px;justify-content:space-between}
+ .studioShell>header nav{position:fixed;inset:0 auto 0 0;width:222px;flex-direction:column;padding:122px 18px 26px;gap:8px;background:radial-gradient(ellipse at 0% 0%,#672138,transparent 55%),#29111e;overflow:auto}
+ .studioShell>header>div>div:first-child>div:first-child{position:fixed;left:22px;top:30px;z-index:2}
+ .studioName{position:fixed;top:28px;left:78px;color:#fff7ef;z-index:2}
+ .studioName small{color:#eaca9c;font-size:9px;margin-top:5px}
+ .studioShell>header nav button{color:#f1e1df;min-height:50px;padding-inline:18px;gap:14px}
+ .studioShell>header nav button:hover{background:#ffffff15}
+ .studioShell>header nav button[aria-current]{background:#ffedcf;color:#46152a}
+ .studioShell>header nav button[aria-current] span{background:#5d2034;color:white}
+}
+@media(max-width:680px){
+ .studioTitle span,.studioName{display:none}
+ .studioSteps li{flex-direction:column;text-align:center;font-size:12px;padding:8px 2px}
+ .studioSkeleton{grid-template-columns:1fr}
+ .studioShell .angleDesk main>div>div:first-child{height:38vh!important}
+ .studioShell .angleDesk aside button{min-height:48px}
+ .studioShell>header>div{gap:4px;padding:8px 12px}
+}
+@keyframes studioEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes studioGlide{from{background-position:100% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:no-preference){
+ .studioShell :is(button,a),.studioLogin button{transition:background-color .18s,color .18s,box-shadow .18s,transform .18s}
+ .studioShell button:active:not(:disabled){transform:scale(.98)}
+ .studioGrid button:hover{transform:translateY(-3px);box-shadow:0 14px 28px #46152710}
+ .studioTitle,.studioShell>main>section,.studioLogin form,.studioShell .angleDesk img{animation:studioEnter .25s ease-out}
+ .studioSkeleton i{animation:studioGlide 1.5s ease-in-out infinite}
+}
+@media(prefers-reduced-motion:reduce){.studioShell *,.studioLogin *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.studioShell>main:has(.studioPiece){padding-top:12px}
+.studioShell>main:has(.studioPiece)>.studioTitle{display:none}
+.studioPieceHead{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.studioPieceHead button{margin:0}
+.studioPieceHead h1{font:32px Georgia,serif;color:#461428}
+.studioPieceHead span{font:14px system-ui;color:#65565a}
+.studioPieceHead strong{margin-left:auto;background:#ece4da;border-radius:50px;padding:7px 16px;font-size:13px}
+.studioPiece .studioSteps{margin:4px 0 12px}
+.studioPiece>.bg-amber-50{padding-block:7px;margin-bottom:12px}
+.studioShell .studioPiece .angleDesk main>div>div:first-child{height:clamp(260px,calc(100dvh - 470px),650px)!important}
+.studioShell .angleDesk header{padding-block:12px}
+@media(max-width:680px){.studioPieceHead h1{font-size:24px}.studioPieceHead strong{margin-left:0}}
+.studioShell .angleDesk .viewModes{display:flex;gap:4px;background:#26091766;padding:4px;border-radius:12px}
+.studioShell .angleDesk .viewModes button{color:#ffeede;background:transparent;border:none;font-weight:600;font-size:13px;padding:8px 15px}
+.studioShell .angleDesk .viewModes button[aria-pressed=true]{background:#fff1dd;color:#55192d;box-shadow:none}
+.studioShell .angleDesk .angleGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:center;min-height:380px}
+.studioShell .angleDesk .angleGallery button{display:flex;flex-direction:column;gap:6px;padding:0 0 19px;overflow:hidden;border-radius:16px}
+.angleGallery :is(img,span){width:100%;aspect-ratio:1;object-fit:contain;background:#f8f8f8;margin-bottom:12px}
+.angleGallery span{display:grid;place-items:center;font:42px Georgia;color:#a48251}
+.studioShell .angleDesk .angleGallery button:hover{border-color:#bd8e54;box-shadow:0 5px 18px #7d54441a}
+.studioShell .angleDesk .deskActions button{min-height:44px;font-size:14px;border-color:#d1c3b6}
+.studioShell .angleDesk .deskActions button.text-white{background:#591832;color:white}
+.studioShell .angleDesk .deskActions+ p{margin:12px 0}
+.studioShell .angleDesk .deskActions~label{background:#fff;color:#571b30;border:1px solid #dfd6cd}
+@media(max-width:760px){.studioShell .angleDesk .angleGallery{grid-template-columns:1fr;min-height:0}.studioShell .angleDesk .angleGallery button{display:grid;grid-template-columns:96px 1fr;padding:8px}.angleGallery :is(img,span){grid-row:span 2;margin:0}}
+
+/* Refined logo lockup & luxury tiles */
+.studioShell>header{backdrop-filter:blur(12px);background:rgba(255,254,250,.94)}
+.studioName{font:600 22px/1.05 'Cormorant Garamond',Georgia,serif;letter-spacing:.01em;color:var(--wine)}
+.studioName small{color:#9a7038;letter-spacing:.26em;margin-top:2px}
+.studioShell main :is(article,.rounded-2xl.bg-white,.rounded-xl.bg-white.border-stone-200){border-radius:18px;border:1px solid #e9e0d5;box-shadow:0 8px 26px rgba(56,22,36,.05);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.studioShell main :is(article,.rounded-2xl.bg-white):hover{border-color:#d4b483;box-shadow:0 12px 32px rgba(56,22,36,.09)}
+.studioShell .angleDesk .angleGallery button{border-radius:14px;border:1px solid #e7ded3;background:#fffdfa;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.studioShell .angleDesk .angleGallery button:hover{transform:translateY(-2px);border-color:#c69857;box-shadow:0 10px 24px rgba(56,22,36,.08)}
+
+/* Global Luxury Dark Mode */
+.studioShell.studioDark{--wine:#7a2240;--paper:#101419;--line:#26303c;background:var(--paper);color:#f2ede6;color-scheme:dark}
+.studioShell.studioDark>header{background:rgba(20,25,32,.95);border-color:#26303c;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.studioShell.studioDark .studioName{color:#f5ead6}
+.studioShell.studioDark .studioName small{color:#d8b26e}
+.studioShell.studioDark .studioTitle{color:#d8b26e}
+.studioShell.studioDark .studioTitle strong{color:#f7f1e7}
+.studioShell.studioDark .studioTitle:after{background:linear-gradient(90deg,#8c6d3b,transparent)}
+.studioShell.studioDark>header nav button{color:#c9d2dc}
+.studioShell.studioDark>header nav button:hover{background:#1f2833;color:#fff}
+.studioShell.studioDark>header nav button[aria-current]{background:linear-gradient(135deg,#6d1d39,#8c274a);color:#fff;box-shadow:0 4px 14px rgba(122,34,64,.45)}
+.studioShell.studioDark .phoneSection{background:#1d2530;color:#f5ead6;border:1px solid #313e4d}
+.studioShell.studioDark :is(.text-stone-700,.text-stone-800,.text-stone-900){color:#eef2f6!important}
+.studioShell.studioDark :is(.text-stone-500,.text-stone-600){color:#aeb8c4!important}
+.studioShell.studioDark :is(.bg-white,.bg-stone-50,.bg-stone-100){background-color:#182029!important;border-color:#2a3542!important}
+.studioShell.studioDark .border-stone-200,.studioShell.studioDark .border-stone-300{border-color:#2a3542!important}
+.studioShell.studioDark main :is(article,.rounded-2xl.bg-white,.rounded-xl.bg-white.border-stone-200){background:#182029;border-color:#2a3542;box-shadow:0 10px 28px rgba(0,0,0,.32)}
+.studioShell.studioDark main :is(article,.rounded-2xl.bg-white):hover{border-color:#b88d4f}
+.studioShell.studioDark :is(input:not([type=range],[type=checkbox],[type=radio],[type=file]),select,textarea){background:#121820;color:#f2ede6;border-color:#324050}
+.studioShell.studioDark .angleDesk{background:#161d26;border-color:#2c3846;box-shadow:0 16px 42px rgba(0,0,0,.4)}
+.studioShell.studioDark .angleDesk aside{background:#1a222d;border-color:#2c3846}
+.studioShell.studioDark .angleDesk aside>small{color:#d8b26e}
+.studioShell.studioDark .angleDesk .angleGallery button{background:#1d2633;border-color:#303d4d;color:#f2ede6}
+.studioShell.studioDark .angleDesk button[aria-pressed=true]{background:#2b1d27;color:#f9dcac;border-color:#c69857;box-shadow:inset 3px 0 #d8b26e}
+.studioShell.studioDark .studioSteps li{color:#a8b3c0;border-color:#2c3846}
+.studioShell.studioDark .studioSteps b{background:#232d3a;color:#f5ead6}
+.studioShell.studioDark button:hover:not(:disabled){border-color:#b88d4f}

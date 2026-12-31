@@ -12,6 +12,12 @@ import { FIX_OPTIONS, USE_REAL_PHOTO } from '../../server/catalog/fixes';
 import { resolveCategory } from '../../server/catalog/taxonomy';
 import { downscaleImage } from '../utils/imagePreflight';
 
+import { AngleDesk } from './AngleDesk';
+import { catalogueViewsFor } from '../../server/catalog/catalogueViews';
+
+function PhotoSkeleton(){
+ return <div className="studioSkeleton" role="status" aria-label="Loading catalogue"><i/><i/><i/></div>
+}
 const POLL_MS = 3000;
 const ANGLES: CatalogueSlotName[] = ['angle1', 'angle2', 'angle3'];
 const MAIN = 'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#601b31] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4a1526] disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500';
@@ -90,8 +96,8 @@ const PieceList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
     <section>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold text-stone-900">Website catalogue</h1>
-          <p className="text-sm text-stone-600">Three product angle photos for pieces you have approved in Review.</p>
+          <h1 className="font-serif text-2xl font-semibold text-stone-900">Your collection</h1>
+          <p className="text-sm text-stone-600">Approve the first photo before making the other two angles.</p>
         </div>
         <label className="relative w-full sm:w-72">
           <span className="sr-only">Find a piece</span>
@@ -101,13 +107,13 @@ const PieceList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
       </div>
       {data && <TestNote mode={data.mode} />}
       <Problem message={error} onClose={() => setError(null)} />
-      {!data ? <p className="py-12 text-center text-sm text-stone-500">Loading…</p>
+      {!data ? <PhotoSkeleton/>
         : data.pieces.length === 0 ? (
           <p className="rounded-xl border border-dashed border-stone-300 bg-white px-4 py-12 text-center text-sm text-stone-600">
             {search ? 'No approved piece matches that.' : 'No approved pieces yet. Approve a piece in Review and it appears here.'}
           </p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="studioGrid grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {data.pieces.map((p) => (
               <li key={p.id}>
                 <button type="button" onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 text-left hover:border-[#601b31]">
@@ -171,7 +177,7 @@ const Piece: React.FC<{ id: string; onBack: () => void }> = ({ id, onBack }) => 
   };
 
   const back = <button type="button" onClick={onBack} className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900"><ArrowLeft className="h-4 w-4" /> All pieces</button>;
-  if (!piece) return <section>{back}<Problem message={error} onClose={() => setError(null)} /><p className="py-12 text-center text-sm text-stone-500">Loading…</p></section>;
+  if (!piece) return <section>{back}<Problem message={error} onClose={() => setError(null)} /><PhotoSkeleton/></section>;
 
   const approved = piece.missing.length ? 0 : ANGLES.filter((s) => piece.slots[s].status === 'approved').length;
   const view = (slot: CatalogueSlot) => {
@@ -185,28 +191,20 @@ const Piece: React.FC<{ id: string; onBack: () => void }> = ({ id, onBack }) => 
   const outdated = Object.values(piece.slots).reduce((n, s) => n + s.outdated, 0);
 
   return (
-    <section>
+    <section className="studioPiece">
       {viewer && <PhotoViewer photos={viewer.photos} startIndex={viewer.start} onClose={() => setViewer(null)} />}
-      {back}
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4">
-        <h1 className="font-serif text-2xl font-semibold text-stone-900">{piece.piece.itemType || 'Piece'}</h1>
-        <span className="text-sm text-stone-600">
-          {[piece.piece.purity, piece.piece.cpc || 'No CPC', piece.piece.size && `Size ${piece.piece.size}`].filter(Boolean).join(' · ')}
-        </span>
+      <div className="studioPieceHead">
+        {back}
+        <h1>{piece.piece.itemType || 'Piece'}</h1>
+        <span>{[piece.piece.cpc || 'No CPC',piece.piece.purity,piece.piece.size && 'Size '+piece.piece.size].filter(Boolean).join(' · ')}</span>
+        <strong>{piece.complete ? 'Piece complete' : approved+' of 3 approved'}</strong>
       </div>
-
-      <div className={`mb-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${piece.complete ? 'border-emerald-300 bg-emerald-50' : 'border-stone-200 bg-white'}`}>
-        <div>
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-stone-900">
-            {piece.complete ? 'Piece complete' : 'Product photos'}
-            {piece.complete && <Check className="h-4 w-4 text-emerald-700" />}
-          </span>
-          <span className="block text-xs text-stone-600">
-            {piece.complete ? 'All 3 product angle photos are approved for this piece.' : `${approved} of 3 photos approved`}
-          </span>
-        </div>
-      </div>
-
+      <ol className="studioSteps" aria-label="Catalogue progress">
+        {['First photo','Remaining angles','Website files'].map((label,i)=>{
+          const stage=piece.complete?3:piece.slots.angle1.status==='approved'?1:0;
+          return <li key={label} aria-current={stage===i?'step':undefined} data-done={stage>i}><b>{stage>i?'✓':'0'+(i+1)}</b>{label}</li>
+        })}
+      </ol>
       <TestNote mode={piece.mode} />
       <Problem message={error} onClose={() => setError(null)} />
       {piece.held && <Notice>{piece.held} Anything waiting starts by itself afterwards.</Notice>}
@@ -230,10 +228,26 @@ const Notice: React.FC<React.PropsWithChildren> = ({ children }) => (
 
 const PhotosStep: React.FC<{ ctx: Ctx; approved: number }> = ({ ctx, approved }) => {
   const { piece, busy, act } = ctx;
-  const toMake = ANGLES.filter((s) => piece.slots[s].status === 'empty');
+  const firstApproved = piece.slots.angle1.status === 'approved';
+  const toMake = ANGLES.filter((s) => (firstApproved ? s !== 'angle1' : s === 'angle1') && piece.slots[s].status === 'empty');
+  const plan = catalogueViewsFor(piece.piece.itemType, piece.thirdView.code);
   const blocked = piece.missing.length > 0;
   return (
     <>
+      <AngleDesk key={piece.piece.id} title={[piece.piece.cpc,piece.piece.itemType,piece.piece.purity,piece.piece.size].filter(Boolean).join(' · ')}
+        disabled={busy || ANGLES.some(k => ['waiting','working'].includes(piece.slots[k].status))}
+        views={ANGLES.map((k,i)=>{
+          const slot=piece.slots[k];
+          const ref=[...piece.references].reverse().find(r=>r.view===plan[k].code)?.photoId || (i===0 ? piece.originalPhotoId : null);
+          return {label:slot.label,guide:plan[k].instruction,source:ref?api.photoUrl(ref):undefined,result:slot.photoId?api.photoUrl(slot.photoId):undefined,approved:slot.status==='approved',download:piece.complete && slot.status==='approved' && !slot.isTest,review:slot.status==='ready'?<DeskReview key={slot.id} ctx={ctx} slot={slot}/>:undefined};
+        })}
+        onPick={(i,file)=>{
+          if(ANGLES.some(k=>piece.slots[k].photoId) && !window.confirm('Adding a reference resets the current pictures and approvals. Continue?')) return;
+          const reader=new FileReader();
+          reader.onerror=()=>ctx.fail('Cannot read this photo.');
+          reader.onload=()=>void act(async()=>api.addCatalogueReference(piece.piece.id,plan[ANGLES[i]].code,{imageBase64:await downscaleImage(String(reader.result),2200,0.92)}));
+          reader.readAsDataURL(file);
+        }}/>
       {blocked && <Missing ctx={ctx} />}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {ANGLES.map((s) => <PhotoCard key={s} ctx={ctx} slot={piece.slots[s]} />)}
@@ -247,11 +261,11 @@ const PhotosStep: React.FC<{ ctx: Ctx; approved: number }> = ({ ctx, approved })
         {toMake.length > 0 ? (
           <>
             <div className="text-sm">
-              <strong>{toMake.length === 3 ? 'Make the 3 product photos' : `${toMake.length} still to make`}</strong>
+              <strong>{!firstApproved ? 'First photo only. Approve before making the other two' : `${toMake.length} still to make`}</strong>
               <p className="text-stone-600">{price(piece.mode, piece.costInr, toMake.length)}{piece.mode === 'live' && piece.costInr !== null && ' in all'}. Nothing starts until you press the button.</p>
             </div>
             <button type="button" className={MAIN} disabled={busy || blocked || !piece.aiReady} onClick={() => void act(() => api.makeCatalogue(piece, toMake))}>
-              Make {toMake.length === 1 ? 'photo' : `${toMake.length} photos`}
+              Make {!firstApproved ? 'first photo' : toMake.length === 1 ? 'photo' : `${toMake.length} photos`}
             </button>
           </>
         ) : piece.complete ? (
@@ -265,7 +279,7 @@ const PhotosStep: React.FC<{ ctx: Ctx; approved: number }> = ({ ctx, approved })
         ) : (
           <div className="text-sm">
             <strong>{approved} of 3 photos approved</strong>
-            <p className="text-stone-600">Approve all 3 product photos to complete this piece.</p>
+            <p className="text-stone-600">{firstApproved ? 'Approve all 3 product photos to complete this piece.' : 'The other two angles stay locked until you approve photo 1.'}</p>
           </div>
         )}
       </div>
@@ -377,6 +391,11 @@ function statusLine(piece: CataloguePiece, slot: CatalogueSlot): string {
   }
 }
 
+function DeskReview({ctx,slot}:{ctx:Ctx;slot:CatalogueSlot}){
+  const [panel,setPanel]=useState<'compare'|'again'|null>(null);
+  return <Controls ctx={ctx} slot={slot} panel={panel} setPanel={setPanel}/>;
+}
+
 const Controls: React.FC<{
   ctx: Ctx; slot: CatalogueSlot; panel: 'compare' | 'again' | null; setPanel: (p: 'compare' | 'again' | null) => void;
 }> = ({ ctx, slot, panel, setPanel }) => {
@@ -385,6 +404,7 @@ const Controls: React.FC<{
   const make = (issues: string[] = [], note = '') => act(() => api.makeCatalogue(piece, [slot.slot], issues, note));
   const approve = (compared: boolean) => void act(() => api.approveCatalogue(slot.id!, compared));
 
+  if (slot.slot !== 'angle1' && piece.slots.angle1.status !== 'approved') return <p className="mt-3 text-sm text-stone-600">Locked until photo 1 is approved</p>;
   if (panel === 'again') return <AgainPanel ctx={ctx} slot={slot} onSend={make} onCancel={() => setPanel(null)} />;
   return (
     <div className="mt-auto pt-3">

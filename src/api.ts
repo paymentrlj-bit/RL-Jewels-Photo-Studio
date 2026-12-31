@@ -73,6 +73,8 @@ export interface ReorganizeReport {
 export interface MaintenanceStatus { on: boolean; since: string | null; by: string | null; queue: QueueDepth }
 
 export const api = {
+  creativeStatus:()=>request<{reason:string;price:number|null}>('/creative/status'),
+  creativeRender:(data:unknown)=>post<{image:string}>('/creative/render',data),
   // --- auth ---
   health: () => request<{ status: string; features: HealthFeatures; erpMapping: string; build?: string; maintenance?: boolean }>('/health'),
   login: (username: string, password: string) => post<SessionUser>('/login', { username, password }),

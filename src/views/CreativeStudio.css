@@ -1,0 +1,119 @@
+.atelier{--bg:#f0f5f6;--card:white;--ink:#203748;--edge:#d9e4e7;--accent:#126d70;background:var(--bg);border:1px solid var(--edge);border-radius:18px;padding:12px;font:14px/1.4 system-ui;color:var(--ink)}
+.atelier.night{--bg:#172633;--card:#253949;--ink:#eef8fa;--edge:#435967;--accent:#0c7576;color-scheme:dark}
+.atelier :is(button,a,select,textarea,:where(input:not([type=checkbox],[type=range]))){background:var(--card);color:inherit;border:1px solid var(--edge);padding:9px 12px;border-radius:9px;display:inline-flex;align-items:center;gap:6px;max-width:100%;font-weight:500;min-height:38px}
+.atelier :is(button,a):hover{border-color:var(--accent)}
+.atelier :is(.accent,[aria-pressed=true]){background:var(--accent);color:white;border-color:transparent}
+.atelier button:disabled{opacity:.5;cursor:not-allowed}
+.atelier small{font-size:12px;opacity:.85}
+.atelier h3{font:600 18px Georgia;margin:6px 0}
+.atelier :is(.atTop,.atVersions,.atChips){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.atelier>.atTop{margin-bottom:12px}
+.atBody{display:grid;grid-template-columns:169px minmax(0,1fr) minmax(244px,24%);gap:12px}
+.atBody>*{background:var(--card);padding:12px;border:1px solid var(--edge);border-radius:14px;min-width:0}
+.atBody :is(aside,.atTools){display:flex;flex-direction:column;gap:9px;max-height:78vh;overflow:auto}
+.atBody .atTools>img{height:110px;object-fit:contain;border-radius:10px;background:white}
+.atBody label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;text-transform:capitalize}
+.atBody label select{flex:1;min-width:90px}
+.atBody input{accent-color:var(--accent)}
+.atBody input[type=range]{max-width:130px}
+.atBody input[type=file]{font-size:11px;padding:4px}
+.atChips button{min-height:29px;padding:4px 8px;border-radius:30px;font-size:12px}
+.atViewport{height:49vh;overflow:auto;position:relative;background:radial-gradient(#d7dbdb 1px,transparent 1px) 0 0/14px 14px,#edf2f4;border-radius:12px;margin:10px 0}
+.atViewport .atStart{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:white;color:#14585a;padding:24px}
+.atVersions{margin-top:14px;border-top:1px solid var(--edge);padding-top:10px}
+.atVersions button{flex-direction:column;padding:5px;font-size:11px}
+.atVersions img{width:50px;height:50px;object-fit:contain;background:white}
+.atLibrary{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px}
+.atLibrary button{flex-direction:column;overflow-wrap:anywhere}
+.atLibrary img{aspect-ratio:1;object-fit:contain;width:100%;background:white}
+.atLoad,.atelier [role=alert]{padding:12px;background:#ffedcc;color:#612d14;margin-bottom:12px;border-radius:12px}
+@media(max-width:1050px){.atBody{grid-template-columns:1fr}.atBody .atTools{flex-direction:row;overflow:auto;align-items:center}.atBody .atTools>*{flex-shrink:0}.atBody .atTools>img{height:50px}.atBody aside{max-height:none}.atBody .atTools h3{display:none}.atViewport{height:42vh}.atelier{padding:6px}.atBody>*{padding:8px}}
+
+.atelier button[aria-pressed=true],.atelier button.accent{background:var(--accent);color:white;border-color:transparent}
+.atelier .atTools button[aria-pressed=true]{background:#264762;color:#fff}
+.atelier button.accent:not(:disabled):hover{background:#0b5759}
+.atelier button.accent:disabled{opacity:1;background:#e0e6e9;color:#455966}
+.atelier .atLibrary>div>button{width:100%}
+.studioShell>main:has(.atelier){max-width:1800px;padding-top:12px}
+.studioShell>main:has(.atelier) .studioTitle{margin:0 0 12px}
+.studioShell>main:has(.atelier) .studioTitle strong{font-size:32px}
+.atelier .atBody aside{max-height:none}
+.atelier .atBody .atTools button{min-height:40px}
+.atelier .atBody .atTools>img{height:90px}
+.atelier .atVersions button{min-height:32px}
+.atelier .atBody :is(aside,.atTools){scrollbar-width:thin}
+@media(prefers-reduced-motion:no-preference){.atLoad{background:linear-gradient(100deg,#fff5de,#cceee9,#fff5de);background-size:200% 100%;animation:studioGlide 2s infinite}}
+
+.atJobs{width:100%;max-height:110px;overflow:auto;margin:4px 0 12px}
+.atJobs p{border-bottom:1px solid var(--edge);padding:5px}
+.atWarnings{font-size:12px;border-left:3px solid #c88836;background:#fff3db;color:#744015;padding:7px}
+.atWarnings p+p{margin-top:5px}
+.phoneSection,.atelier .phoneRow,.atelier .phoneDock,.atelier .phoneTools,.atelier button.phoneValidate{display:none}
+.atelier{--canvasH:49vh}
+@media(max-width:1050px){.atelier{--canvasH:42vh}}
+@media(max-width:760px){
+ .studioShell>header nav,.studioShell>header>div>div>span.max-w-24,.studioShell>header>div>div>span.max-w-36,.studioShell>header .studioName,.studioShell>header button span{display:none}
+ .studioShell>header>div{padding:5px 10px;gap:4px;flex-wrap:nowrap}
+ .studioShell>header>div>div{gap:5px;min-width:0}
+ .studioShell .phoneSection{display:block;border:0;background:#f6eee8;color:#52182d;border-radius:12px;min-height:44px;max-width:42vw;font-size:16px;font-weight:600;padding:0 6px}
+ .studioShell>main:has(.atelier){padding:6px 6px calc(78px + env(safe-area-inset-bottom))}
+ .studioShell>main:has(.atelier)>.studioTitle,.atelier>.atDesktop{display:none}
+ .atelier{--canvasH:clamp(190px,calc(100dvh - 393px),54dvh);padding:6px;border-radius:15px}
+ .atelier .phoneRow,.atelier .phoneTools,.atelier .phoneDock{display:flex;gap:4px;align-items:center;min-width:0}
+ .atelier .phoneRow{margin-bottom:7px}
+ .atelier .phoneRow select,.atelier .phoneTools select{flex:1;min-width:0}
+ .atelier :is(button,a,select,input:not([type=checkbox])),.atelier .atChips button,.atelier .atVersions button{min-height:44px;min-width:44px;padding:7px 9px;justify-content:center;touch-action:manipulation}
+ .atelier :is(input,textarea,select){font-size:16px}
+ .atelier .atBody{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
+ .atelier .atBody>*{min-width:0;border-radius:12px;padding:6px}
+ .atelier .atBody .atTools,.atelier .atBody aside,.atelier .atCenter,.atelier .atVersions,.atelier .phoneTools{display:none}
+ .atelier[data-page=Edit] .atCenter,.atelier[data-page=Edit] .phoneTools,.atelier[data-page=Versions] .atCenter,.atelier[data-page=Versions] .atVersions,.atelier[data-page=Settings] aside,.atelier[data-page=Sources] .atTools{display:flex}
+ .atelier .atCenter,.atelier .atBody .atTools{flex-direction:column;align-items:stretch;max-height:none}
+ .atelier .atTools>button[aria-pressed]{display:none}
+ .atelier[data-page=Versions] .atCenter>:not(.atVersions){display:none}
+ .atelier .atVersions{margin:0;border:none}
+ .atelier .atVersions img{width:80px;height:80px}
+ .atelier .atViewport{height:var(--canvasH);margin:6px 0;order:-1}
+ .atelier .atCenter .atTop{display:flex;gap:4px;justify-content:center;font-size:12px}
+ .atelier .atCenter .atTop label{flex:1;min-width:0;gap:3px}
+ .atelier .atCenter .atTop input[type=range]{min-width:54px;max-width:100%;width:60px;flex:1;padding:0}
+ .atelier .atCenter .atTop small{width:100%;text-align:center}
+ .atelier .atCenter .atTop button{font-size:13px}
+ .atelier .atBody aside{padding:12px}
+ .atelier button.phoneValidate{display:flex}
+ .atelier .atBody .phoneDock{position:fixed;bottom:0;left:0;right:0;z-index:24;background:var(--card);padding:7px 10px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -3px 18px #31102015;border-radius:16px 16px 0 0}
+ .phoneDock button{flex:1}
+ .atelier .atLibrary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .atelier .atLibrary img{min-width:0}
+ .atelier .atBody aside label{min-height:44px}
+ .studioShell>main:has(.studioPiece){padding:8px}
+ .studioPiece .studioSteps li{font-size:12px;padding:4px;gap:4px}
+ .studioShell .angleDesk header{padding:8px 12px}
+ .studioShell .angleDesk button,.studioShell .angleDesk .viewModes button{min-height:44px}
+ .studioShell .studioPiece .angleDesk main>div>div:first-child{height:clamp(190px,34dvh,400px)!important}
+ .studioPiece .sticky{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+}
+@media(max-width:760px){
+ .studioPiece .sticky:not(:has(button)){position:static}
+ .studioPiece .angleDesk header strong{font-size:13px}
+ .studioPiece .angleDesk header{gap:4px}
+ .studioShell .studioPiece .angleDesk main>div>div:first-child{height:clamp(170px,calc(100dvh - 536px),350px)!important}
+ .studioPiece .angleDesk main>div{padding:10px!important}
+ .studioPiece .angleDesk .angleGallery{height:auto!important;min-height:0;overflow:visible}
+ .studioShell .studioPiece .angleDesk main>div>.angleGallery:first-child{height:auto!important}
+ .studioPiece .angleDesk input[type=range]{min-width:0;min-height:44px}
+ .studioPiece .angleDesk aside button{overflow-wrap:anywhere}
+ .studioPiece .angleDesk aside label{position:relative}
+ .studioPiece .angleDesk main>div>div:last-child b{font-size:13px}
+ .atelier .atVersions{display:none}
+ .atelier[data-page=Versions] .atVersions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .atelier .atVersions img{width:100%;height:auto;aspect-ratio:1}
+ .atelier .atCenter .atTop label input[type=number]{max-width:100%}
+ .atelier .atBody .atTools label{min-width:0;max-width:100%}
+ .atelier .atBody .atTools input[type=file]{width:100%;min-width:0}
+ .atelier .atBody .atTools>img{height:160px;max-width:100%}
+ .atelier .atBody .atTools select{width:100%}
+ .atelier .atViewport{overscroll-behavior:contain}
+ .atelier .atViewport canvas{user-select:none;-webkit-user-select:none}
+ .atelier .atTop label{max-width:100%}
+}

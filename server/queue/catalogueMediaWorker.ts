@@ -74,7 +74,7 @@ export async function websiteFrame(input: Buffer, aspect: '1:1' | '3:4'): Promis
     // Nothing to trim: keep the whole picture.
     piece = await sharp(input).flatten({ background: '#ffffff' }).resize(box).toBuffer();
   }
-  const buffer = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } }).composite([{ input: piece, gravity: 'centre' }]).jpeg({ quality: 93 }).toBuffer();
+  const buffer = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } }).composite([{ input: piece, gravity: 'centre' }]).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
   return { buffer, mimeType: 'image/jpeg' };
 }
 

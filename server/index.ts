@@ -36,6 +36,7 @@ import { exportRouter } from './routes/exports';
 import { adminRouter, clientRouter } from './routes/admin';
 import { archiveRouter } from './routes/archive';
 import { publicRouter } from './routes/publicFeed';
+import {creativeRouter} from './routes/creative';
 import { catalogueMediaRouter } from './routes/catalogueMedia';
 import { similarRouter } from './routes/similar';
 import { startSimilarityBackfill } from './similarity';
@@ -89,6 +90,7 @@ export function createApp(): express.Express {
   app.use('/api', productsRouter);
   app.use('/api', catalogRouter);
   app.use('/api', catalogueMediaRouter);
+  app.use('/api', creativeRouter);
   app.use('/api', similarRouter);
   app.use('/api', exportRouter);
   app.use('/api', clientRouter);

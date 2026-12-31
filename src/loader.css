@@ -182,3 +182,11 @@
  #rlj-boot-loader .rlj-boot-track{background:#302621}
 }
 @media(prefers-reduced-motion:reduce){.studio-line i{width:100%}}
+#rlj-boot-loader{background:radial-gradient(ellipse at center,#fffdf7,#f5e9db)}
+#rlj-boot-loader .studioBootTitle{font:600 11px system-ui;letter-spacing:.38em;color:#66223b}
+#rlj-boot-loader .rlj-boot-track{background:#dfd1c2;width:178px;height:3px;border-radius:8px}
+#rlj-boot-loader .rlj-boot-bar{background:linear-gradient(90deg,#8d4b2d,#e2b764,#74223d)}
+@media(prefers-reduced-motion:no-preference){
+ #rlj-boot-loader .rlj-boot-logo{animation:studioReveal .48s ease-out}
+ @keyframes studioReveal{from{opacity:.2;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+}

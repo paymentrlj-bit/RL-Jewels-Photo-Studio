@@ -91,10 +91,13 @@ async function drain(): Promise<void> {
   for (let job = claimNextJob('t'); job; job = claimNextJob('t')) await runCatalogueMediaJob(job, 't');
 }
 async function complete(id: string): Promise<void> {
-  expect((await make(id, ANGLES)).status).toBe(202);
+  expect((await make(id, ['angle1'])).status).toBe(202);
+  await drain();
+  expect((await approve((await look(id)).slots.angle1.id)).status).toBe(200);
+  expect((await make(id, ANGLES.slice(1))).status).toBe(202);
   await drain();
   const c = await look(id);
-  for (const s of ANGLES) expect((await approve(c.slots[s].id)).status).toBe(200);
+  for (const s of ANGLES.slice(1)) expect((await approve(c.slots[s].id)).status).toBe(200);
 }
 
 describe('the steps', () => {
@@ -130,11 +133,19 @@ describe('the steps', () => {
 
   it('is not complete until all three angle photos are approved one by one', async () => {
     const id = piece();
-    await make(id, ANGLES);
+    expect((await make(id, ANGLES)).body.code).toBe('LOCKED');
+    expect((await make(id, ['angle2'])).body.code).toBe('LOCKED');
+    await make(id, ['angle1']);
     await drain();
-    const c = await look(id);
+    let c = await look(id);
+    expect((await make(id, ['angle3'])).body.code).toBe('LOCKED');
     expect(c).toMatchObject({ anglesApproved: false, complete: false });
     await approve(c.slots.angle1.id);
+    const first=c.slots.angle1.photoId;
+    expect((await make(id, ANGLES.slice(1))).status).toBe(202);
+    await drain();
+    c=await look(id);
+    expect(c.slots.angle1.photoId).toBe(first);
     expect((await look(id)).complete).toBe(false);
     await approve(c.slots.angle2.id);
     expect((await look(id)).complete).toBe(false);
@@ -174,7 +185,7 @@ describe('people', () => {
     const id = piece();
     expect((await make(id, ANGLES, {}, photographer)).status).toBe(403);
     expect((await post(`/products/${id}/catalogue/third-view`, { closeUp: true }, photographer)).status).toBe(403);
-    await make(id, ANGLES);
+    await make(id, ['angle1']);
     await drain();
     const media = (await look(id)).slots.angle1.id;
     expect((await approve(media, true, photographer)).status).toBe(403);
@@ -415,10 +426,16 @@ describe('real pictures, with the AI replaced', () => {
 
   it('sends the store photos, frames all three alike, and marks complete after 3 approvals', async () => {
     const id = piece({ itemType: 'Gents Ring', gender: "women's" });
-    await make(id, ANGLES);
+    await make(id, ['angle1']);
     await drain();
     let c = await look(id);
     for (const s of ANGLES) {
+      if(s==='angle2'){
+        expect(ai.enhanceImage).toHaveBeenCalledTimes(1);
+        expect((await make(id, ANGLES.slice(1))).status).toBe(202);
+        await drain();
+        c=await look(id);
+      }
       const meta = await sharp(readImageBuffer(getPhoto(c.slots[s].photoId)!)).metadata();
       expect([meta.width, meta.height]).toEqual([1200, 1200]);
       expect(c.slots[s]).toMatchObject({ status: 'ready', isTest: false, check: { status: 'passed' } });
@@ -444,11 +461,11 @@ describe('real pictures, with the AI replaced', () => {
     await make(id, ['angle1']);
     await drain();
     ai.enhanceImage.mockRejectedValueOnce(new Error('400 INVALID_ARGUMENT'));
-    await make(id, ['angle2']);
+    expect((await look(id)).slots.angle1.error).toBe('The AI answered without a picture. Try again.');
+    await make(id, ['angle1']);
     await drain();
     const c = await look(id);
-    expect(c.slots.angle1.error).toBe('The AI answered without a picture. Try again.');
-    expect(c.slots.angle2.error).toContain('refused');
+    expect(c.slots.angle1.error).toContain('refused');
   });
 
   it('out of credit holds the picture instead of failing it', async () => {

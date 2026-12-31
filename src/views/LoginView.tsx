@@ -32,7 +32,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onSignedIn, aiConfigured }
   }, [username, password, onSignedIn]);
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,#652437,#260f19_72%)] px-5 py-10">
+    <div className="studioLogin flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,#652437,#260f19_72%)] px-5 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-7 flex flex-col items-center gap-3 text-center"><BrandLogo size="lg" /><p className="text-xs uppercase tracking-[0.28em] text-amber-200">RL Jewels</p><p className="font-serif text-4xl text-white">Photo Studio</p></div>
 

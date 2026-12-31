@@ -1,6 +1,7 @@
 import { StudioStatus } from './components/StudioStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, Wrench, WifiOff, Globe, AlertTriangle, RefreshCw } from 'lucide-react';
+import {CreativeStudio} from './views/CreativeStudio';
+import { WandSparkles, Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, Wrench, WifiOff, Globe, AlertTriangle, RefreshCw, Moon, Sun } from 'lucide-react';
 import { api, ApiError, setMaintenanceHandler, setUnauthorizedHandler } from './api';
 import type { Batch, BlockingIssue, HealthFeatures, Product, QueueDepth, SessionUser } from './types';
 import { ShootView } from './views/ShootView';
@@ -16,7 +17,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { ChangePasswordDialog } from './components/ChangePasswordDialog';
 import { useNetworkStatus } from './utils/useNetworkStatus';
 
-type Tab = 'shoot' | 'review' | 'catalogue' | 'share' | 'archive' | 'export' | 'admin';
+type Tab = 'creative' | 'shoot' | 'review' | 'catalogue' | 'share' | 'archive' | 'export' | 'admin';
 
 // How often the queue and product lists refresh. Three seconds is frequent
 // enough that a finished photo appears while the staff member is still
@@ -57,6 +58,15 @@ export default function App() {
   const [features, setFeatures] = useState<HealthFeatures | null>(null);
 
   const [tab, setTab] = useState<Tab>('shoot');
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('dark')) return true;
+      return typeof localStorage !== 'undefined' && localStorage.getItem('rlj-theme') === 'dark';
+    } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('rlj-theme', darkMode ? 'dark' : 'light'); } catch {}
+  }, [darkMode]);
   const [batch, setBatch] = useState<Batch | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [queue, setQueue] = useState<QueueDepth>({ queued: 0, running: 0, failed: 0 });
@@ -266,6 +276,7 @@ export default function App() {
     { key: 'review', label: 'Review', icon: ClipboardCheck, badge: awaitingCount + problemCount },
     // Hidden until the server has it switched on (CATALOGUE_MEDIA).
     ...(features?.catalogueMedia && features.catalogueMedia !== 'off' ? [{ key: 'catalogue' as const, label: 'Catalogue', icon: Globe, managerOnly: true }] : []),
+    { key: 'creative', label: 'AI Studio', icon: WandSparkles, managerOnly: true },
     { key: 'export', label: 'Export', icon: PackageOpen, managerOnly: true },
     { key: 'share', label: 'Share', icon: Share2, managerOnly: true },
     { key: 'archive', label: 'Archive', icon: Archive, managerOnly: true },
@@ -278,12 +289,14 @@ export default function App() {
     {!shutOut && maintenance && showStaffScreen && (
       <MaintenanceScreen actionLabel="Back to admin" onAction={() => setShowStaffScreen(false)} />
     )}
-    <div className="min-h-screen bg-stone-50" inert={shutOut || (maintenance && showStaffScreen)}>
+    <div className={`studioShell min-h-screen bg-stone-50 ${darkMode ? 'studioDark' : ''}`} data-theme={darkMode ? 'dark' : 'light'} inert={shutOut || (maintenance && showStaffScreen)}>
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <BrandLogo />
+            <BrandLogo /><select className="phoneSection" aria-label="Studio section" value={tab} onChange={e=>setTab(e.target.value as Tab)}>
+              {tabs.filter(t=>(!t.adminOnly||user.isAdmin)&&(!t.managerOnly||canManage)).map(t=><option key={t.key} value={t.key}>{t.label}{t.badge?' ('+t.badge+')':''}</option>)}
+            </select><span className="studioName">RL Jewels<small>Photo Studio</small></span>
             {batch && (
               <span className="hidden max-w-36 truncate rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-600 sm:inline">
                 {batch.name}
@@ -299,6 +312,15 @@ export default function App() {
                 : queue.failed ? queue.failed + ' failed' : 'Queue clear'}
             </span>
             <span className="max-w-24 truncate text-stone-700 sm:max-w-48">{user.displayName}</span>
+            <button
+              type="button"
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-pressed={darkMode}
+              onClick={() => setDarkMode((d) => !d)}
+              className="studioThemeBtn inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-stone-600 hover:bg-stone-100"
+            >
+              {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />} <span className="hidden sm:inline">{darkMode ? 'Light' : 'Dark'}</span>
+            </button>
             <button
               type="button"
               aria-label="Change password" onClick={() => setChangingPassword(true)}
@@ -339,6 +361,7 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6">
+        <div className="studioTitle" key={tab}><span>RL JEWELS &nbsp; / &nbsp; PHOTO STUDIO</span><strong>{({creative:'AI Studio',shoot:'Capture',review:'Review',catalogue:'Catalogue',share:'Share',export:'Export',archive:'Archive',admin:'Settings'})[tab]}</strong></div>
         {updateReady && (
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-sky-50 border border-sky-200 px-4 py-3 text-sm text-sky-900">
             <RefreshCw className="w-4 h-4 shrink-0" />
@@ -429,6 +452,7 @@ export default function App() {
         )}
         {tab === 'review' && <ReviewView products={products} onChanged={refresh} role={user.role} />}
         {tab === 'catalogue' && canManage && <CatalogueView />}
+        {canManage && <div hidden={tab!=='creative'}><CreativeStudio active={tab==='creative'} products={products} userId={user.id} darkMode={darkMode} onToggleDark={() => setDarkMode((d) => !d)} key={user.id}/></div>}
         {tab === 'share' && canManage && <ShareView />}
         {tab === 'archive' && canManage && <ArchiveView isAdmin={user.isAdmin} />}
         {tab === 'export' && canManage && <ExportView driveConfigured={features?.driveExport ?? false} />}
