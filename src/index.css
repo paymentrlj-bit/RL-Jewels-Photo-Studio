@@ -186,9 +186,10 @@
 @media(max-width:760px){.studioShell .angleDesk .angleGallery{grid-template-columns:1fr;min-height:0}.studioShell .angleDesk .angleGallery button{display:grid;grid-template-columns:96px 1fr;padding:8px}.angleGallery :is(img,span){grid-row:span 2;margin:0}}
 
 /* Refined logo lockup & luxury tiles */
-.studioShell>header{backdrop-filter:blur(12px);background:rgba(255,254,250,.94)}
+.studioShell>header{background:#fffefa}
 .studioName{font:600 22px/1.05 'Cormorant Garamond',Georgia,serif;letter-spacing:.01em;color:var(--wine)}
 .studioName small{color:#9a7038;letter-spacing:.26em;margin-top:2px}
+@media(min-width:1100px){.studioName{color:#fff7ef}.studioName small{color:#eaca9c}}
 .studioShell main :is(article,.rounded-2xl.bg-white,.rounded-xl.bg-white.border-stone-200){border-radius:18px;border:1px solid #e9e0d5;box-shadow:0 8px 26px rgba(56,22,36,.05);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
 .studioShell main :is(article,.rounded-2xl.bg-white):hover{border-color:#d4b483;box-shadow:0 12px 32px rgba(56,22,36,.09)}
 .studioShell .angleDesk .angleGallery button{border-radius:14px;border:1px solid #e7ded3;background:#fffdfa;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
