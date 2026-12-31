@@ -1,3 +1,4 @@
+import {RingFit} from './RingFit';
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {Brush,Eraser,WandSparkles,Move,Crop,RotateCw,SlidersHorizontal,Scaling,Upload,Download,Images,Undo2} from 'lucide-react';
 import {analyzeImageQuality} from '../utils/imagePreflight';
@@ -11,6 +12,7 @@ type Action=keyof typeof actions;
 const defaults={Brightness:100,Contrast:100,Saturation:100};
 const startSettings:Record<string,string>={size:'M',finger:'Ring',hand:'Left',model:'Female',scene:'Ivory silk',quality:'High',ratio:'Square'};
 export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{userId:string;products:Product[];active:boolean;darkMode?:boolean;onToggleDark?:()=>void}){
+ const [fitting,fit]=useState<{source:string;background:string}>();
  const [page,phone]=useState('Edit');
  function panel(next:string){phone(next);requestAnimationFrame(()=>window.scrollTo({top:0,behavior:'instant'}))}
  const [warnings,warn]=useState<string[]>([]),[validation,validate]=useState(true);
@@ -118,7 +120,13 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  async function generate(){
  if(status.reason||status.price===null||!ready)return;
  const b=base.current!,m=mask.current!,useMask=mode==='Retouch'&&masked;
+ const locked=opts.designLock==='on'&&(mode==='Fashion'||(mode==='Try-On'&&preset==='Ring'));
+ if(locked&&frames.length)throw Error('Remove optional references for design lock.');
  const images=[b.toDataURL('image/jpeg',.98)];
+ if(locked){
+ const guide=canvas(512,512),ctx=guide.getContext('2d')!;
+ ctx.fillStyle='white';ctx.fillRect(0,0,512,512);images[0]=guide.toDataURL()
+ }
  if(useMask){
  const c=canvas(b.width,b.height),g=c.getContext('2d')!;g.drawImage(m,0,0);g.globalCompositeOperation='source-in';g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.globalCompositeOperation='destination-over';g.fillStyle='black';g.fillRect(0,0,c.width,c.height);images.push(c.toDataURL())
  }else if(mode!=='Retouch')images.push(...frames.slice(0,preset==='Set'?2:1));
@@ -130,6 +138,11 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  const cut=canvas(b.width,b.height),copy=canvas(b.width,b.height);
  copy.getContext('2d')!.drawImage(b,0,0);cut.getContext('2d')!.drawImage(await imageOf(result),0,0,b.width,b.height);
  result=applyArea(copy,cut,m).toDataURL()
+ }
+ if(locked&&src){
+ fit({source:src,background:result});
+ await save(result,'Model base',mode);
+ return
  }
  await save(result,preset,mode)
  }
@@ -145,10 +158,11 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  list(updated);check([]);tagAs('')
  }
  const changes=['Crop','Rotate','Adjust','Resize'].includes(tool);
- function switchMode(k:Mode){if(k===mode)return;crop(undefined);rotate(0);scale(1);phone("Edit");setMode(k);setPreset(tools[k][0]);show(false);play('');attach([]);setTool(k==='Retouch'?'Brush':'Move');split(100);setSettings(defaults);clear()}
+ function switchMode(k:Mode){if(k===mode&&!gallery)return;crop(undefined);rotate(0);scale(1);phone("Edit");setMode(k);setPreset(tools[k][0]);show(false);play('');attach([]);setTool(k==='Retouch'?'Brush':'Move');split(100);setSettings(defaults);clear()}
  if(!active)return null;
  return <section data-page={page} className={'atelier '+(dark?'night':'')} aria-busy={!!busy}>
  <input hidden multiple accept="image/jpeg,image/png,image/webp" ref={input} type="file" onChange={e=>{void upload(e.target.files);e.target.value=''}}/>
+ {fitting&&<RingFit {...fitting} close={()=>fit(undefined)} save={data=>save(data,'Design lock',mode)}/>}
  <div className="phoneRow">
  <select aria-label="Creative mode" disabled={!!busy} value={gallery?'Gallery':mode} onChange={e=>e.target.value==='Gallery'?show(true):switchMode(e.target.value as Mode)}>
  {Object.keys(tools).map(k=><option key={k}>{k}</option>)}<option>Gallery</option></select>
@@ -220,8 +234,10 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  <label>Colour <input type="color" onChange={e=>set('note',(opts.note||'')+' Colour '+e.target.value)}/></label>
  <label>Retouch mode<select value={preset} onChange={e=>setPreset(e.target.value)}>{tools.Retouch.map(k=><option key={k}>{k}</option>)}</select></label>
  {toggle('stones','Retouch gemstones')}<small>{masked?'Only the teal area will be edited.':'Brush or select a connected colour region to limit an edit.'}</small></>:<h3>{preset}</h3>}
- {mode==='Fashion'&&<>{toggle('ringFit','Ring placement')}{opts.ringFit==='on'&&field('hand')}</>}
- {((mode==='Try-On'&&preset==='Ring')||(mode==='Fashion'&&opts.ringFit==='on'))&&<>{field('size')}{field('finger')}</>}
+ {(mode==='Fashion'||(mode==='Try-On'&&preset==='Ring'))&&<>{toggle('designLock','Design lock · original ring')}{opts.designLock==='on'&&<small>Generate a bare hand, then trace and place your ring. Only the model costs credits.</small>}
+ {src&&asset?.name==='Model base'&&group.length>1&&<button onClick={()=>fit({background:src,source:group[group.findIndex(a=>a.id===asset.id)+1]?.src||asset.original})}>Resume placement</button>}</>}
+ {mode==='Fashion'&&<>{toggle('ringFit','Ring placement')}{(opts.ringFit==='on'||opts.designLock==='on')&&field('hand')}</>}
+ {((mode==='Try-On'&&preset==='Ring')||(mode==='Fashion'&&(opts.ringFit==='on'||opts.designLock==='on')))&&<>{field('size')}{field('finger')}</>}
  {mode==='Try-On'&&['Ring','Bracelet','Watch'].includes(preset)&&field('hand')}
  {mode==='Fashion'&&<div style={{padding:12,border:'1px solid #b890584d',borderRadius:12,background:'#b8905812'}}><strong>{preset} / {opts.model}</strong><p style={{fontSize:13,marginTop:6}}>{preset==='Bridal'?'Wedding portrait with warm light and rich textiles.':preset==='Editorial'?'A close portrait with sculpted light and understated styling.':'A candid portrait in soft daylight.'}</p><small>Use a jewellery photo as the source. Add an optional outfit or pose reference on the left.</small></div>}
  {['Try-On','Fashion'].includes(mode)&&<>{field('model')}{toggle('lifestyle','Lifestyle photo')}{toggle('close','Close-up framing')}{toggle('glam','Glamour lighting')}</>}
@@ -237,7 +253,7 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  {mode==='Fashion'&&<small>Compare with the original before use. Check every border stone, prong and gap. Reject any mismatch.</small>}
  {status.reason&&<button type="button" onClick={()=>api.creativeStatus().then(report).catch(()=>report({reason:'AI offline',price:null}))}>Recheck AI access</button>}
  <small>{status.reason||'Estimated â‚¹'+status.price+' per image'}</small>
- <button className="accent" disabled={!ready||!!status.reason||status.price===null} onClick={()=>run('Generating',generate)}>{status.reason?'AI paused':mode==='Retouch'?'Apply AI edit':'Generate photo'}</button>
+ <button className="accent" disabled={!ready||!!status.reason||status.price===null} onClick={()=>run('Generating',generate)}>{status.reason?'AI paused':mode==='Retouch'?'Apply AI edit':opts.designLock==='on'&&(mode==='Fashion'||mode==='Try-On'&&preset==='Ring')?'Generate model base':'Generate photo'}</button>
  </>}</>}
  <button className="phoneValidate" aria-pressed={validation} onClick={()=>validate(!validation)}>Validation {validation?'on':'off'}</button>
  <small>Private drafts on this browser. Nothing is published.</small>

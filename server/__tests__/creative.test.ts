@@ -15,3 +15,12 @@ it('applies ring placement only when selected in Fashion',()=>{
  expect(text).toContain('Never substitute bare prongs');
  expect(prompt('Fashion','Bridal',o,0,false)).not.toContain('Ring finger');
 });
+
+it('isolates locked model generation from jewellery redraw',()=>{
+ for(const mode of ['Fashion','Try-On'] as const){
+ const preset=mode==='Fashion'?'Editorial':'Ring';
+ const settings={...o,designLock:'on'};
+ expect(prompt(mode,preset,settings,0,false)).toContain('NO jewellery');
+ expect(()=>prompt(mode,preset,settings,1,false)).toThrow();
+ }
+});
