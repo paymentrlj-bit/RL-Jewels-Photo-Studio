@@ -17,6 +17,7 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: production
+      STUDIO_CREATIVE_LIVE: "${STUDIO_CREATIVE_LIVE:-1}"
       DATA_DIR: /data
       # Required. The server refuses to start in production without these.
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env - any long random string, kept fixed}

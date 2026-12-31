@@ -30,6 +30,8 @@ RUN npm prune --omit=dev
 FROM node:22-bookworm-slim AS runtime
 
 ENV NODE_ENV=production
+# Manager-only editor still requires explicit live catalogue mode and per-image confirmation.
+ENV STUDIO_CREATIVE_LIVE=1
 # Managers explicitly request each catalogue job. Override with off to disable.
 ENV CATALOGUE_MEDIA=live
 # Everything persistent lives here, and this is the path to mount a volume at.

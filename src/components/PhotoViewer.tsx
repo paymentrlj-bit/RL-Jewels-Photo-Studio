@@ -34,6 +34,16 @@ export const PhotoViewer: React.FC<{
     };
   }, [onClose, photos.length]);
 
+  const viewport = React.useRef<HTMLDivElement>(null);
+  const focus = React.useRef([0.5, 0.5]);
+  const center = () => {
+    const el = viewport.current;
+    if (!el || !zoomed) return;
+    el.scrollLeft = el.scrollWidth * focus.current[0] - el.clientWidth / 2;
+    el.scrollTop = el.scrollHeight * focus.current[1] - el.clientHeight / 2;
+  };
+  React.useLayoutEffect(() => { setZoomed(false); }, [index]);
+  React.useLayoutEffect(center, [zoomed]);
   const photo = photos[index];
   if (!photo) return null;
 
@@ -44,7 +54,7 @@ export const PhotoViewer: React.FC<{
         <div className="flex gap-1">
           <button
             type="button"
-            onClick={() => setZoomed((z) => !z)}
+            onClick={() => { focus.current = [0.5, 0.5]; setZoomed(!zoomed); }}
             aria-pressed={zoomed}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-sm hover:bg-white/10"
           >
@@ -57,12 +67,18 @@ export const PhotoViewer: React.FC<{
       </div>
 
       {/* Zoomed: the image is drawn at 2.5x the screen width and scrolls. */}
-      <div className={`flex-1 overflow-auto ${zoomed ? '' : 'flex items-center justify-center'}`}>
+      <div ref={viewport} className={`flex-1 min-h-0 overflow-auto ${zoomed ? '' : 'flex items-center justify-center'}`}>
         <img
           src={photo.url}
+          onLoad={center}
+          onClick={e => {
+            const r = e.currentTarget.getBoundingClientRect();
+            focus.current = [(e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height];
+            setZoomed(!zoomed);
+          }}
           alt={`${photo.label} photo`}
-          className={zoomed ? 'max-w-none' : 'max-h-full max-w-full object-contain'}
-          style={zoomed ? { width: '250vw' } : undefined}
+          className={zoomed ? 'max-w-none cursor-zoom-out' : 'cursor-zoom-in max-h-full max-w-full object-contain'}
+          style={zoomed ? { width: 'min(250vw, 180vh)' } : undefined}
         />
       </div>
 

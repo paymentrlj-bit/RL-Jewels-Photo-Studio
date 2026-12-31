@@ -8,3 +8,10 @@ describe('creative tools (offline)',()=>{
  it('rejects invalid styles',()=>expect(()=>prompt('Creative','unknown',o,0,false)).toThrow());
  it('keeps video local',()=>expect(()=>prompt('Video','Vertical reel',o,0,false)).toThrow());
 });
+
+it('applies ring placement only when selected in Fashion',()=>{
+ const text=prompt('Fashion','Editorial',{...o,hand:'Right',ringFit:'on'},0,false);
+ expect(text).toContain('Right hand, Ring finger');
+ expect(text).toContain('Never substitute bare prongs');
+ expect(prompt('Fashion','Bridal',o,0,false)).not.toContain('Ring finger');
+});

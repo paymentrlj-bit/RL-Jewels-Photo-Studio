@@ -145,7 +145,7 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  list(updated);check([]);tagAs('')
  }
  const changes=['Crop','Rotate','Adjust','Resize'].includes(tool);
- function switchMode(k:Mode){phone("Edit");setMode(k);setPreset(tools[k][0]);show(false);play('');attach([]);setTool(k==='Retouch'?'Brush':'Move');split(100);setSettings(defaults);clear()}
+ function switchMode(k:Mode){if(k===mode)return;crop(undefined);rotate(0);scale(1);phone("Edit");setMode(k);setPreset(tools[k][0]);show(false);play('');attach([]);setTool(k==='Retouch'?'Brush':'Move');split(100);setSettings(defaults);clear()}
  if(!active)return null;
  return <section data-page={page} className={'atelier '+(dark?'night':'')} aria-busy={!!busy}>
  <input hidden multiple accept="image/jpeg,image/png,image/webp" ref={input} type="file" onChange={e=>{void upload(e.target.files);e.target.value=''}}/>
@@ -220,8 +220,10 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  <label>Colour <input type="color" onChange={e=>set('note',(opts.note||'')+' Colour '+e.target.value)}/></label>
  <label>Retouch mode<select value={preset} onChange={e=>setPreset(e.target.value)}>{tools.Retouch.map(k=><option key={k}>{k}</option>)}</select></label>
  {toggle('stones','Retouch gemstones')}<small>{masked?'Only the teal area will be edited.':'Brush or select a connected colour region to limit an edit.'}</small></>:<h3>{preset}</h3>}
- {mode==='Try-On'&&preset==='Ring'&&<>{field('size')}{field('finger')}</>}
+ {mode==='Fashion'&&<>{toggle('ringFit','Ring placement')}{opts.ringFit==='on'&&field('hand')}</>}
+ {((mode==='Try-On'&&preset==='Ring')||(mode==='Fashion'&&opts.ringFit==='on'))&&<>{field('size')}{field('finger')}</>}
  {mode==='Try-On'&&['Ring','Bracelet','Watch'].includes(preset)&&field('hand')}
+ {mode==='Fashion'&&<div style={{padding:12,border:'1px solid #b890584d',borderRadius:12,background:'#b8905812'}}><strong>{preset} / {opts.model}</strong><p style={{fontSize:13,marginTop:6}}>{preset==='Bridal'?'Wedding portrait with warm light and rich textiles.':preset==='Editorial'?'A close portrait with sculpted light and understated styling.':'A candid portrait in soft daylight.'}</p><small>Use a jewellery photo as the source. Add an optional outfit or pose reference on the left.</small></div>}
  {['Try-On','Fashion'].includes(mode)&&<>{field('model')}{toggle('lifestyle','Lifestyle photo')}{toggle('close','Close-up framing')}{toggle('glam','Glamour lighting')}</>}
  {mode==='Video'?<>
  <label>Seconds<input type="number" min="3" max="30" value={seconds} onChange={e=>duration(+e.target.value)}/></label>
@@ -232,8 +234,10 @@ export function CreativeStudio({userId,products,active,darkMode,onToggleDark}:{u
  <small>Quality sets export compression. Verify stone count, colour, scale and placement before use.</small>
  {validation&&warnings.length>0&&<div className="atWarnings" role="status">{warnings.map(x=><p key={x}>{x}</p>)}</div>}
  <button disabled={!ready} onClick={()=>{const a=document.createElement('a');a.download='RL-Studio.jpg';a.href=base.current!.toDataURL('image/jpeg',({Low:.72,Medium:.88,High:.98,Auto:.94} as Record<string,number>)[opts.quality]);a.click()}}>Download JPG</button>
+ {mode==='Fashion'&&<small>Compare with the original before use. Check every border stone, prong and gap. Reject any mismatch.</small>}
+ {status.reason&&<button type="button" onClick={()=>api.creativeStatus().then(report).catch(()=>report({reason:'AI offline',price:null}))}>Recheck AI access</button>}
  <small>{status.reason||'Estimated ₹'+status.price+' per image'}</small>
- <button className="accent" disabled={!ready||!!status.reason||status.price===null} onClick={()=>run('Generating',generate)}>{mode==='Retouch'?'Apply AI edit':'Generate photo'}</button>
+ <button className="accent" disabled={!ready||!!status.reason||status.price===null} onClick={()=>run('Generating',generate)}>{status.reason?'AI paused':mode==='Retouch'?'Apply AI edit':'Generate photo'}</button>
  </>}</>}
  <button className="phoneValidate" aria-pressed={validation} onClick={()=>validate(!validation)}>Validation {validation?'on':'off'}</button>
  <small>Private drafts on this browser. Nothing is published.</small>
