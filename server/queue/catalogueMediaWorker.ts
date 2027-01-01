@@ -1,3 +1,4 @@
+import { transparentStudioPng } from '../imaging/transparentStudio';
 // Makes one catalogue picture (job type 'catalogue_media').
 //
 // Two rules shape this file:
@@ -236,5 +237,12 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
     // The picture is paid for, so it is kept and marked as not checked.
     logEvent('catalogue.check_failed', { mediaId: media.id, detail: debugDetail(err) });
   }
-  done(job, media, picture.buffer, picture.mimeType, check, Math.round(costUsd * 10000) / 10000);
+  let transparent: Buffer;
+  try {
+    transparent = await transparentStudioPng(picture.buffer);
+  } catch {
+    stop(job, media, 'The silhouette could not be separated safely. Check the reference before trying again.');
+    return;
+  }
+  done(job, media, transparent, 'image/png', check, Math.round(costUsd * 10000) / 10000);
 }

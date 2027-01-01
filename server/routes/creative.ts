@@ -12,7 +12,7 @@ const model=config.catalogueImageModel||MODEL_ENHANCE_DEFAULT;
 let busy=false;
 function state(){
  const price=COST_PER_CALL_USD[model]*config.usdToInrRate;
- const reason=isMaintenanceOn()?'Maintenance is on':process.env.STUDIO_CREATIVE_LIVE!=='1'||config.catalogueMedia!=='live'?'AI generation paused':!isGeminiConfigured()||getBlockingIssue()?'AI unavailable':!Number.isFinite(price)||price<=0?'Price unavailable':'';
+ const reason=process.env.STUDIO_CREATIVE_MAINTENANCE !== 'off'?'AI Studio is under maintenance':isMaintenanceOn()?'Maintenance is on':process.env.STUDIO_CREATIVE_LIVE!=='1'||config.catalogueMedia!=='live'?'AI generation paused':!isGeminiConfigured()||getBlockingIssue()?'AI unavailable':!Number.isFinite(price)||price<=0?'Price unavailable':'';
  return {reason,price:reason?null:Math.round(price*100)/100};
 }
 creativeRouter.get('/creative/status',requireAuth,requireManager,(_req,res)=>{res.json(state())});

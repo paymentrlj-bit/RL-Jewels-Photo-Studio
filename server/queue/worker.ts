@@ -1,3 +1,4 @@
+import { transparentStudioPng } from '../imaging/transparentStudio';
 // Background workers that drain the job queue.
 //
 // The pipeline logic here - segment, enhance, audit, escalate once on failure,
@@ -717,8 +718,8 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
         itemType: product.itemType || null,
       });
       const reason = why.trigger === 'staff_request'
-        ? 'Your own photo, cut out onto white. Nothing in it was redrawn.'
-        : `The AI version was not true to the piece (${why.reason.replace(/\.$/, '')}), so this is your own photo cut out onto white instead. Nothing in it was redrawn - check it and approve, or reshoot.`;
+        ? 'Your own photo, cut out on a transparent background. Nothing in it was redrawn.'
+        : `The AI version was not true to the piece (${why.reason.replace(/\.$/, '')}), so this is your own photo cut out on a transparent background instead. Nothing in it was redrawn - check it and approve, or reshoot.`;
       // A successful Gemini call at all (the outline call this needed) is
       // proof the account isn't billing-capped, whichever path got here.
       clearBlockingIssue();
@@ -894,6 +895,16 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
     }
   };
 
+  async function extractForReview(render: EnhanceResult): Promise<Buffer | null> {
+    try {
+      return await transparentStudioPng(Buffer.from(render.imageBase64, 'base64'));
+    } catch {
+      const reason = 'The background could not be separated safely. Check pale edges and take a clearer reference.';
+      await reshootOrFaithful(reason, null, 1);
+      return null;
+    }
+  }
+
   // --- Attempt 1: default (cheap/fast) tier ---
   let enhanced: EnhanceResult | null = null;
   try {
@@ -970,7 +981,9 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
       reportBlockingIssue(billing ? 'billing_cap' : 'quota_exceeded', billing ? BILLING_REASON : QUOTA_REASON);
     }
     logEvent('pipeline.audit_unavailable', { requestId, productId: product.id, errorMessage: debugDetail(err).slice(0, 400) });
-    const unchecked = saveImage({ productId: product.id, kind: 'processed', data: enhanced.imageBase64, mimeType: enhanced.mimeType, source: 'upload' });
+    const transparent = await extractForReview(enhanced);
+    if (!transparent) return;
+    const unchecked = saveImage({ productId: product.id, kind: 'processed', data: transparent, mimeType: 'image/png', source: 'upload' });
     await attachCutOut();
     await indexProduct(product.id, 'studio');
     const reason = 'The automatic check could not run, so nothing has compared this picture with your photo yet. Look at it closely against the original (counts, chains, engraving) before approving - or tap Fix to have it redone.';
@@ -1112,12 +1125,14 @@ Correct this specific issue while still following every rule above.`;
     }
   }
 
+  const transparent = await extractForReview(enhanced);
+  if (!transparent) return;
   // --- Success: persist the processed image and hand it to a human ---
   const processedPhoto = saveImage({
     productId: product.id,
     kind: 'processed',
-    data: enhanced.imageBase64,
-    mimeType: enhanced.mimeType,
+    data: transparent,
+    mimeType: 'image/png',
     source: 'upload',
   });
 

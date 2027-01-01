@@ -1,6 +1,6 @@
 import { StudioStatus } from './components/StudioStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {CreativeStudio} from './views/CreativeStudio';
+
 import { WandSparkles, Camera, ClipboardCheck, PackageOpen, Settings, Share2, Archive, LogOut, KeyRound, Wrench, WifiOff, Globe, AlertTriangle, RefreshCw, Moon, Sun } from 'lucide-react';
 import { api, ApiError, setMaintenanceHandler, setUnauthorizedHandler } from './api';
 import type { Batch, BlockingIssue, HealthFeatures, Product, QueueDepth, SessionUser } from './types';
@@ -452,7 +452,7 @@ export default function App() {
         )}
         {tab === 'review' && <ReviewView products={products} onChanged={refresh} role={user.role} />}
         {tab === 'catalogue' && canManage && <CatalogueView />}
-        {canManage && <div hidden={tab!=='creative'}><CreativeStudio active={tab==='creative'} products={products} userId={user.id} darkMode={darkMode} onToggleDark={() => setDarkMode((d) => !d)} key={user.id}/></div>}
+        {canManage && tab === 'creative' && <section role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><strong>AI Studio is under maintenance</strong><p>Continue with Capture, Review and Catalogue.</p></section>}
         {tab === 'share' && canManage && <ShareView />}
         {tab === 'archive' && canManage && <ArchiveView isAdmin={user.isAdmin} />}
         {tab === 'export' && canManage && <ExportView driveConfigured={features?.driveExport ?? false} />}

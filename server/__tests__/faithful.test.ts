@@ -49,11 +49,11 @@ const tagBox = [(170 / H) * 1000, (320 / W) * 1000, (360 / H) * 1000, (490 / W) 
 async function pixel(buffer: Buffer, x: number, y: number) {
   const { data, info } = await sharp(buffer).raw().toBuffer({ resolveWithObject: true });
   const i = (Math.round(y) * info.width + Math.round(x)) * info.channels;
-  return { r: data[i], g: data[i + 1], b: data[i + 2] };
+  return { alpha: data[i+3], r: data[i], g: data[i + 1], b: data[i + 2] };
 }
 
 describe('faithful cut-out', () => {
-  it('puts the real piece on white, keeping its dark stone, and drops the tag', async () => {
+  it('puts the real piece on transparent PNG, keeping its dark stone, and drops the tag', async () => {
     const image = await counterPhoto();
     const result = await buildFaithfulImage({
       image,
@@ -62,12 +62,12 @@ describe('faithful cut-out', () => {
       aspectRatio: '1:1',
     });
 
-    expect(result.mimeType).toBe('image/jpeg');
+    expect(result.mimeType).toBe('image/png');
     expect([result.width, result.height]).toEqual([1600, 1600]);
 
     // Corners are clean white - no velvet left.
     const corner = await pixel(result.buffer, 10, 10);
-    expect(Math.min(corner.r, corner.g, corner.b)).toBeGreaterThan(245);
+    expect(corner.alpha).toBe(0);
 
     // The centre of the piece is the stone, and it stays dark - a cut-out
     // never "fixes" a detail the way a redraw can.
@@ -95,7 +95,7 @@ describe('faithful cut-out', () => {
     let minX = info.width, maxX = 0, minY = info.height, maxY = 0;
     for (let y = 0; y < info.height; y += 2) {
       for (let x = 0; x < info.width; x += 2) {
-        const i = (y * info.width + x) * 3;
+        const i = (y * info.width + x) * info.channels;
         if (data[i] > data[i + 2] + 60) {
           minX = Math.min(minX, x); maxX = Math.max(maxX, x);
           minY = Math.min(minY, y); maxY = Math.max(maxY, y);
@@ -135,7 +135,7 @@ describe('faithful cut-out', () => {
     const base = await counterPhoto();
     const { data, info } = await sharp(base).raw().toBuffer({ resolveWithObject: true });
     for (let y = 60; y < 140; y++) for (let x = 60; x < 140; x++) {
-      const i = (y * info.width + x) * 3;
+      const i = (y * info.width + x) * info.channels;
       data[i] = GOLD.r; data[i + 1] = GOLD.g; data[i + 2] = GOLD.b;
     }
     const image = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();

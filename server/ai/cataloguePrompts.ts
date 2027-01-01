@@ -113,7 +113,7 @@ ${buildIdentityLock(input.product)}
 WEBSITE FRAMING - the same for every photo of this piece:
 - Before rendering, trace every visible strand from end to end. For a haar, choker or bridal set preserve each row, the sequence of motifs, bead spacing, dangling drops, pierced gaps, meenakari borders and any matching earrings. Never fill a gap or mirror an asymmetric detail. Use the reference for this exact view for depth and overlap.
 - Keep polished edges, matte recesses and antique patina distinct. Shape gold with broad softbox reflections and narrow controlled edge highlights. Keep real stone facets crisp without starbursts, bloom, plastic smoothing or recolouring.
-- Pure white background, one soft natural shadow under the piece.
+- Pure white background as a flat extraction matte with no cast shadow. Preserve prong tips, pearl gradients, meenakari boundaries and every visible filigree opening. Match exposure to the reference metal, never to the matte.
 - ${/(?:^|_)(detail|clasp)$/.test(input.view.code)
     ? 'Centre the requested detail in sharp focus. Keep the entire requested feature visible. Only adjoining parts outside that feature may leave the frame naturally.'
     : 'Keep the complete piece or set centred and sharp, with a consistent white margin on all sides. Never clip a tip, edge or fastening.'}

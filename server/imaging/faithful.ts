@@ -45,7 +45,7 @@ export interface FaithfulInput {
 
 export interface FaithfulResult {
   buffer: Buffer;
-  mimeType: 'image/jpeg';
+  mimeType: 'image/png';
   /** Share of the outlined area kept as piece - for the logs. */
   coverage: number;
   /** How spread the background colours are; high means a busy background. */
@@ -439,24 +439,6 @@ export async function buildFaithfulImage(input: FaithfulInput): Promise<Faithful
     rgba[i * 4 + 3] = Math.round(a * 255);
   }
 
-  // Gentle levels on the piece itself: counter lighting is usually a little
-  // dim. The brightest 2% of the metal is lifted towards bright gold, capped,
-  // so a correctly exposed photo is barely touched. Each pixel's lift is
-  // limited so no channel clips - clipping red first is what turns gold lemon.
-  const lum: number[] = [];
-  for (let i = 0; i < n; i += 3) if (fg[i]) lum.push(0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]);
-  lum.sort((a, b) => a - b);
-  const p98 = lum.length ? lum[Math.floor(lum.length * 0.98)] : 255;
-  const gain = Math.min(1.15, Math.max(1, 235 / Math.max(1, p98)));
-  if (gain > 1.01) {
-    for (let i = 0; i < n; i++) {
-      if (!rgba[i * 4 + 3]) continue;
-      const peak = Math.max(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
-      const g = Math.min(gain, 255 / Math.max(1, peak));
-      for (let ch = 0; ch < 3; ch++) rgba[i * 4 + ch] = Math.round(rgba[i * 4 + ch] * g);
-    }
-  }
-
   const pieceW = maxX - minX + 1;
   const pieceH = maxY - minY + 1;
   const piece = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
@@ -479,30 +461,10 @@ export async function buildFaithfulImage(input: FaithfulInput): Promise<Faithful
 
   const scaled = await sharp(piece).resize(drawW, drawH, { kernel: 'lanczos3' }).png().toBuffer();
 
-  // A soft contact shadow, so the piece sits on the white instead of floating.
-  const blurSigma = Math.max(4, Math.round(Math.min(outW, outH) * 0.012));
-  const shadowAlpha = await sharp(scaled).extractChannel('alpha').linear(0.28, 0).toBuffer();
-  const shadow = await sharp({ create: { width: drawW, height: drawH, channels: 3, background: { r: 60, g: 50, b: 40 } } })
-    .joinChannel(shadowAlpha)
-    .png()
-    .toBuffer();
-  const pad = blurSigma * 3;
-  const shadowBlurred = await sharp(shadow)
-    .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .blur(blurSigma)
-    .png()
-    .toBuffer();
+  const buffer = await sharp({ create: { width: outW, height: outH, channels: 4, background: {r:0,g:0,b:0,alpha:0} } })
+    .composite([{ input: scaled, left, top }]).png().toBuffer();
 
-  const offsetY = Math.round(outH * 0.008);
-  const buffer = await sharp({ create: { width: outW, height: outH, channels: 3, background: { r: 255, g: 255, b: 255 } } })
-    .composite([
-      { input: shadowBlurred, left: left - pad, top: top - pad + offsetY },
-      { input: scaled, left, top },
-    ])
-    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
-    .toBuffer();
-
-  return { buffer, mimeType: 'image/jpeg', coverage: Number(coverage.toFixed(3)), backgroundSpread: Number(p95.toFixed(1)), width: outW, height: outH };
+  return { buffer, mimeType: 'image/png', coverage: Number(coverage.toFixed(3)), backgroundSpread: Number(p95.toFixed(1)), width: outW, height: outH };
 }
 
 function labToRgb([L, a, b]: number[]): number[] {
