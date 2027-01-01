@@ -27,7 +27,6 @@ import { ScannerModal } from '../components/ScannerModal';
 import { PhotoEditor } from '../components/PhotoEditor';
 import { SimilarList } from '../components/SimilarList';
 import { RetakeButton } from '../components/RetakeButton';
-import { ShootCheckDialog } from '../components/ShootCheckDialog';
 import { retakeReason } from '../utils/reasons';
 import { downscaleImage, analyzeImageQuality, checkFlashFired, type PreflightIssue } from '../utils/imagePreflight';
 import { logClientEvent } from '../utils/analytics';
@@ -101,8 +100,6 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
   const [isCameraOpen, setCameraOpen] = useState(false);
   const [isScannerOpen, setScannerOpen] = useState(false);
   const [isSubmitting, setSubmitting] = useState(false);
-  // The "check the photo for this kind of piece" step between Save and sending.
-  const [checking, setCheckingPhoto] = useState(false);
   const [preflightIssues, setPreflightIssues] = useState<PreflightIssue[]>([]);
   const [isChecking, setChecking] = useState(false);
   // Set once the staff member has explicitly acknowledged a flagged photo.
@@ -250,7 +247,6 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
   const clearPhoto = useCallback(() => {
     activePhoto.current++;
     captureKey.current = '';
-    setCheckingPhoto(false);
     setAddingExtraPhoto(false);
     setEditing(false);
     setError(null);
@@ -567,7 +563,7 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
                   className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50 sm:gap-2 sm:text-sm">
                   <RotateCcw className="h-4 w-4 shrink-0" /> Retake
                 </button>
-                <button type="button" disabled={isSubmitting || checking} onClick={clearPhoto}
+                <button type="button" disabled={isSubmitting} onClick={clearPhoto}
                   className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 disabled:opacity-50 sm:gap-2 sm:text-sm">
                   <Trash2 className="h-4 w-4 shrink-0" /> Delete
                 </button>
@@ -790,30 +786,13 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
 
         <button
           type="button"
-          onClick={() => setCheckingPhoto(true)}
+          onClick={() => void handleSubmit()}
           disabled={!canSubmit}
           className="min-h-[44px] w-full rounded-xl bg-amber-600 px-6 py-4 font-semibold text-white hover:bg-amber-700 disabled:bg-stone-300 disabled:cursor-not-allowed transition-colors"
         >
           {isSubmitting ? <span role="status">Uploading photo… <span className="studio-line" aria-hidden="true"><i className="rlj-loader-line-bar" /></span></span> : 'Save and shoot the next one'}
         </button>
         {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-        {checking && photo && (
-          <ShootCheckDialog
-            itemType={form.itemType}
-            photo={photo}
-            extraPhotos={extraPhotos.length}
-            busy={isSubmitting}
-            onBack={() => {
-              setCheckingPhoto(false);
-              logClientEvent('shoot_check_back', { itemType: form.itemType });
-            }}
-            onConfirm={async () => {
-              logClientEvent('shoot_check_confirmed', { itemType: form.itemType, extraPhotos: extraPhotos.length });
-              await handleSubmit();
-              setCheckingPhoto(false);
-            }}
-          />
-        )}
         {!canSubmit && !isSubmitting && (
           <p className="text-center text-sm text-stone-500">
             {!photo ? 'Take a photo to continue.'
