@@ -1,3 +1,4 @@
+import { chooseScreen, screenInstruction, extractScreen } from '../imaging/ringMatte';
 import { transparentStudioPng } from '../imaging/transparentStudio';
 // Makes one catalogue picture (job type 'catalogue_media').
 //
@@ -19,7 +20,7 @@ import {
   buildAnglePrompt, buildCheckPrompt, readCheck,
   type CatalogueCheck, type CatalogueSource,
 } from '../ai/cataloguePrompts';
-import { aspectRatioFor, describeItemType } from '../catalog/taxonomy';
+import { familyFor, aspectRatioFor, describeItemType } from '../catalog/taxonomy';
 import { buildDesignMemoryBlock, designMemoryFor } from '../db/fixRequests';
 import {
   catalogueState, failMedia, finishMedia, getMedia, knownFacts, updateMedia, whyNot,
@@ -195,7 +196,8 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
   setJobStage(job.id, 'Making the photo');
   const memory = config.designMemory ? buildDesignMemoryBlock(product.itemType, designMemoryFor(product.itemType, product.id)) : '';
   const view = state.views[media.slot];
-  const prompt = buildAnglePrompt({ product, sources, extra: facts + memory, fixCodes: media.fixCodes, fixNote: media.fixNote, view });
+  const ringScreen = familyFor(product.itemType) === 'ring' ? await chooseScreen(Buffer.from(images[0].base64, 'base64')) : null;
+  const prompt = buildAnglePrompt({ product, sources, extra: facts + memory, fixCodes: media.fixCodes, fixNote: media.fixNote, view }) + (ringScreen ? screenInstruction(ringScreen) : '');
   const aspect = aspectRatioFor(product.itemType);
 
   let made;
@@ -217,8 +219,24 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
   }
   clearBlockingIssue();
 
-  const white = await whitenBackground(Buffer.from(made.imageBase64, 'base64'), made.mimeType);
-  const picture = await websiteFrame(white.buffer, aspect);
+  const generated = Buffer.from(made.imageBase64, 'base64');
+  let ringPng: Buffer | undefined;
+  let picture: { buffer: Buffer; mimeType: string };
+  if (ringScreen) {
+    try {
+      const isolated = await extractScreen(generated, ringScreen.channel);
+      const height = aspect === '3:4' ? 1600 : 1200;
+      const piece = await sharp(await sharp(isolated).trim().png().toBuffer()).resize(1032, Math.round(height * 0.86), {fit:'inside'}).png().toBuffer();
+      ringPng = await sharp({create:{width:1200,height,channels:4,background:'#00000000'}}).composite([{input:piece,gravity:'centre'}]).png().toBuffer();
+      picture = {buffer:await sharp(ringPng).flatten({background:'white'}).png().toBuffer(),mimeType:'image/png'};
+    } catch {
+      stop(job, media, 'Ring outline or background could not be isolated safely.');
+      return;
+    }
+  } else {
+    const white = await whitenBackground(generated, made.mimeType);
+    picture = await websiteFrame(white.buffer, aspect);
+  }
 
   setJobStage(job.id, 'Comparing with your photos');
   let check = NOT_CHECKED;
@@ -239,7 +257,7 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
   }
   let transparent: Buffer;
   try {
-    transparent = await transparentStudioPng(picture.buffer);
+    transparent = ringPng ?? await transparentStudioPng(picture.buffer);
   } catch {
     stop(job, media, 'The silhouette could not be separated safely. Check the reference before trying again.');
     return;

@@ -1,3 +1,5 @@
+import sharp from 'sharp';
+import { chooseScreen, screenInstruction, extractScreen } from '../imaging/ringMatte';
 import { transparentStudioPng } from '../imaging/transparentStudio';
 // Background workers that drain the job queue.
 //
@@ -59,7 +61,7 @@ import {
   type DetailInventory,
   type ReferenceImage,
 } from '../ai/inventory';
-import { aspectRatioFor, describeItemType, parseLengthInches } from '../catalog/taxonomy';
+import { familyFor, aspectRatioFor, describeItemType, parseLengthInches } from '../catalog/taxonomy';
 import { indexProduct } from '../similarity';
 import { whitenBackground } from '../imaging/background';
 import { computeRisk, inventoryNeeded } from '../catalog/risk';
@@ -876,15 +878,24 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
   const buildEnhancePrompt = (refs: ReferenceImage[]) =>
     promptTemplate + contextBlock + segmentationBlock + inventoryBlock + memoryBlock + buildReferenceImagesBlock(refs) + framingBlock + naturalBlock + fixBlock;
 
+  const ringScreen = familyFor(product.itemType) === 'ring' ? await chooseScreen(Buffer.from(cleanBase64, 'base64')) : null;
+  const alphaByRender = new WeakMap<EnhanceResult, Buffer>();
   const runEnhance = (model: string, stage: string, prompt: string, refs: ReferenceImage[]) =>
     withTransientRetry(
-      () => enhanceImage(ai, model, cleanBase64, mimeType, prompt, aspectRatio, refs, recordUsage(stage, model)),
+      () => enhanceImage(ai, model, cleanBase64, mimeType, prompt + (ringScreen ? screenInstruction(ringScreen) : ''), aspectRatio, refs, recordUsage(stage, model)),
       3,
       deadline,
       recordAttempt(stage, model)
     );
 
   const whiten = async (e: EnhanceResult): Promise<EnhanceResult> => {
+    if (ringScreen) {
+      const png = await extractScreen(Buffer.from(e.imageBase64, 'base64'), ringScreen.channel);
+      const preview = await sharp(png).flatten({background:'white'}).png().toBuffer();
+      const forAudit = { imageBase64: preview.toString('base64'), mimeType: 'image/png' };
+      alphaByRender.set(forAudit, png);
+      return forAudit;
+    }
     try {
       const out = await whitenBackground(Buffer.from(e.imageBase64, 'base64'), e.mimeType);
       logEvent('pipeline.background_whitened', { requestId, productId: product.id, ...out.report });
@@ -897,7 +908,7 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
 
   async function extractForReview(render: EnhanceResult): Promise<Buffer | null> {
     try {
-      return await transparentStudioPng(Buffer.from(render.imageBase64, 'base64'));
+      return alphaByRender.get(render) ?? await transparentStudioPng(Buffer.from(render.imageBase64, 'base64'));
     } catch {
       const reason = 'The background could not be separated safely. Check pale edges and take a clearer reference.';
       await reshootOrFaithful(reason, null, 1);
@@ -964,7 +975,12 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
 
   // The image model often leaves a pale grey backdrop and the audit lets it
   // through; make it exactly white before anyone (or the audit) looks.
-  enhanced = await whiten(enhanced);
+  try {
+    enhanced = await whiten(enhanced);
+  } catch {
+    await reshootOrFaithful('Ring outline or background could not be isolated safely.', null, 1);
+    return;
+  }
   lastRender = enhanced;
 
   setJobStage(job.id, 'auditing');

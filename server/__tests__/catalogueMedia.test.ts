@@ -418,9 +418,11 @@ describe('switches', () => {
 
 describe('real pictures, with the AI replaced', () => {
   const passed = { checks: Object.fromEntries(Object.keys(CATALOGUE_CHECKS).map((k) => [k, true])) };
-  beforeEach(() => {
+  beforeEach(async () => {
     Object.assign(config, { catalogueMedia: 'live', geminiApiKey: 'fake' });
-    ai.enhanceImage.mockResolvedValue({ imageBase64: picture.toString('base64'), mimeType: 'image/jpeg' });
+    const ringRender = await sharp({create:{width:200,height:200,channels:3,background:'#00ff00'}})
+      .composite([{input:Buffer.from('<svg width="200" height="200"><circle cx="100" cy="100" r="55" fill="none" stroke="silver" stroke-width="20"/></svg>')}]).png().toBuffer();
+    ai.enhanceImage.mockResolvedValue({ imageBase64: ringRender.toString('base64'), mimeType: 'image/png' });
     ai.callJson.mockResolvedValue(passed);
   });
 
@@ -438,6 +440,9 @@ describe('real pictures, with the AI replaced', () => {
       }
       const meta = await sharp(readImageBuffer(getPhoto(c.slots[s].photoId)!)).metadata();
       expect([meta.width, meta.height]).toEqual([1200, 1200]);
+      const alpha = await sharp(readImageBuffer(getPhoto(c.slots[s].photoId)!)).extractChannel('alpha').raw().toBuffer();
+      expect(alpha[600 * 1200 + 600]).toBe(0);
+      expect(alpha[0]).toBe(0);
       expect(c.slots[s]).toMatchObject({ status: 'ready', isTest: false, check: { status: 'passed' } });
       expect((await approve(c.slots[s].id, false)).status).toBe(200);
     }
