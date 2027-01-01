@@ -1,3 +1,4 @@
+import { goldTouchesFrame } from '../imaging/goldFrame';
 // Makes one catalogue picture (job type 'catalogue_media').
 //
 // Two rules shape this file:
@@ -110,7 +111,7 @@ export async function runCatalogueMediaJob(job: Job, _workerId: string): Promise
   }
 
   const state = catalogueState(media.productId);
-  if (!state || !state.slots[media.slot] || state.slots[media.slot].media?.id !== media.id || whyNot(state, media.slot)) {
+  if (!state || !state.slots[media.slot] || state.slots[media.slot].media?.id !== media.id || whyNot(state, media.slot, job.payload.approvedBatch === true)) {
     stop(job, media, CHANGED_MESSAGE);
     return;
   }
@@ -216,6 +217,10 @@ async function makePicture(job: Job, media: CatalogueMedia, state: CatalogueStat
   }
   clearBlockingIssue();
 
+  if (await goldTouchesFrame(Buffer.from(made.imageBase64, 'base64')) && !/close.up|detail/i.test(view.code)) {
+    stop(job, media, 'The generated piece runs off the frame. Check the complete chain before retrying.');
+    return;
+  }
   const white = await whitenBackground(Buffer.from(made.imageBase64, 'base64'), made.mimeType);
   const picture = await websiteFrame(white.buffer, aspect);
 

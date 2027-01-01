@@ -46,7 +46,7 @@ beforeAll(async () => {
   config.imageDir = path.join(dir, 'images');
   initDatabase(path.join(dir, 'test.db'));
   app = createApp();
-  picture = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#c9973b' } }).jpeg().toBuffer();
+  picture = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#c9973b' } }).extend({top:30,bottom:30,left:30,right:30,background:'white'}).jpeg().toBuffer();
   const signIn = async (username: string, isAdmin: boolean, role?: 'manager' | 'photographer') => {
     await createUser({ username, password: PASSWORD, isAdmin, ...(role ? { role } : {}) });
     return (await request(app).post('/api/login').send({ username, password: PASSWORD })).headers['set-cookie'][0] as string;
@@ -133,7 +133,7 @@ describe('the steps', () => {
 
   it('is not complete until all three angle photos are approved one by one', async () => {
     const id = piece();
-    expect((await make(id, ANGLES)).body.code).toBe('LOCKED');
+
     expect((await make(id, ['angle2'])).body.code).toBe('LOCKED');
     await make(id, ['angle1']);
     await drain();
@@ -153,8 +153,19 @@ describe('the steps', () => {
     expect(await look(id)).toMatchObject({ anglesApproved: true, complete: true });
   });
 
+  it('queues three views on a single Review approval without a numeric size or side reference', async () => {
+    const id = piece({ status: 'awaiting_review', size: 'DEFAULT', side: false });
+    expect((await post(`/products/${id}/approve`, {})).status).toBe(200);
+    expect(listMedia(id)).toHaveLength(3);
+    expect((await post(`/products/${id}/approve`, {})).status).toBe(409);
+    expect(listMedia(id)).toHaveLength(3);
+    await drain();
+    const state = await look(id);
+    for (const slot of ANGLES) expect(state.slots[slot].status).toBe('ready');
+  });
+
   it('needs Review, a real size and a real photo of the hidden side first', async () => {
-    for (const [over, code] of [[{ status: 'awaiting_review' }, 'review'], [{ size: 'DEFAULT' }, 'size'], [{ side: false }, 'reference']] as const) {
+    for (const [over, code] of [[{ status: 'awaiting_review' }, 'review'], [{ side: false }, 'reference']] as const) {
       const id = piece(over);
       expect((await look(id)).missing.map((m: { code: string }) => m.code)).toEqual([code]);
       expect((await make(id, ['angle1'])).body.code).toBe('LOCKED');

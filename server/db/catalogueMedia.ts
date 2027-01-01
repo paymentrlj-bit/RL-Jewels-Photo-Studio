@@ -264,7 +264,6 @@ export function catalogueState(productId: string): CatalogueState | null {
   const missing: CatalogueState['missing'] = [];
   if (!original) missing.push({ code: 'photo', message: 'This piece has no main photo.' });
   if (!CATALOGUE_STATUSES.includes(product.status)) missing.push({ code: 'review', message: 'Approve this piece in Review first.' });
-  if (!hasRealSize(product)) missing.push({ code: 'size', message: 'Enter the real size, so it is never shown too big or too small.' });
   const third = views.angle3;
   if (third.askFor && !references.some((r) => r.view === third.code)) missing.push({ code: 'reference', message: third.askFor });
 
@@ -298,8 +297,8 @@ export function catalogueState(productId: string): CatalogueState | null {
 }
 
 /** Why a slot may not be made right now, or null when it may. */
-export function whyNot(state: CatalogueState, slot: MediaSlot): string | null {
+export function whyNot(state: CatalogueState, slot: MediaSlot, approvedBatch = false): string | null {
   if (state.missing.length) return state.missing[0].message;
-  if (slot !== 'angle1' && state.slots.angle1.status !== 'approved') return 'Approve the first photo before making other angles.';
+  if (!approvedBatch && slot !== 'angle1' && state.slots.angle1.status !== 'approved') return 'Approve the first photo before making other angles.';
   return null;
 }

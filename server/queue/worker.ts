@@ -1,3 +1,4 @@
+import { goldTouchesFrame } from '../imaging/goldFrame';
 // Background workers that drain the job queue.
 //
 // The pipeline logic here - segment, enhance, audit, escalate once on failure,
@@ -953,7 +954,11 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
 
   // The image model often leaves a pale grey backdrop and the audit lets it
   // through; make it exactly white before anyone (or the audit) looks.
-  enhanced = await whiten(enhanced);
+  if (await goldTouchesFrame(Buffer.from(enhanced.imageBase64, 'base64'))) {
+        await reshootOrFaithful('The chain reaches the image boundary. Keep both shoulders, visible ends and lowest drop inside the frame.', null, 1);
+        return;
+      }
+      enhanced = await whiten(enhanced);
   lastRender = enhanced;
 
   setJobStage(job.id, 'auditing');
@@ -1062,7 +1067,11 @@ Correct this specific issue while still following every rule above.`;
       attemptCount = 2;
 
       if (retryEnhanced) {
-        retryEnhanced = await whiten(retryEnhanced);
+        if (await goldTouchesFrame(Buffer.from(retryEnhanced.imageBase64, 'base64'))) {
+        await reshootOrFaithful('The chain reaches the image boundary. Keep both shoulders, visible ends and lowest drop inside the frame.', null, 2);
+        return;
+      }
+      retryEnhanced = await whiten(retryEnhanced);
         lastRender = retryEnhanced;
         setJobStage(job.id, 'auditing');
         // Stronger grader for the re-audit: this is the last gate before a

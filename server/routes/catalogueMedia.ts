@@ -194,10 +194,11 @@ catalogueMediaRouter.post('/products/:id/catalogue/make', requireManager, (req: 
     const issue = getBlockingIssue();
     if (issue && issue.code !== 'escalation_model_missing') return refuse(409, 'The AI account has no credit left. Nothing was sent.', 'NO_CREDIT');
   }
-  if (slots.includes('angle1') && slots.length > 1) return refuse(409, 'Make the first photo separately.', 'LOCKED');
+  const approvedBatch = slots.includes('angle1') && slots.length > 1 && slots.every(s => state.slots[s as MediaSlot].status === 'empty');
+  if (slots.includes('angle1') && slots.length > 1 && !approvedBatch) return refuse(409, 'Only new views can be made together.', 'LOCKED');
   if (slots.includes('angle1') && [state.slots.angle2,state.slots.angle3].some(s=>s.status==='working'||s.status==='waiting')) return refuse(409,'Wait for the other angles to finish.', 'BUSY');
   for (const slot of slots as MediaSlot[]) {
-    const blocked = whyNot(state, slot);
+    const blocked = whyNot(state, slot, approvedBatch);
     if (blocked) return refuse(409, blocked, 'LOCKED');
     const current = state.slots[slot];
     if (current.status === 'waiting' || current.status === 'working') return refuse(409, `${current.label} is already being made.`, 'BUSY');
@@ -214,7 +215,7 @@ catalogueMediaRouter.post('/products/:id/catalogue/make', requireManager, (req: 
       fixCodes, fixNote, isTest: config.catalogueMedia === 'test', createdBy: req.user!.id,
     });
     // Behind the shoot photos on purpose: a customer's piece on the counter comes first.
-    const job = enqueueJob({ productId: state.product.id, type: 'catalogue_media', payload: { mediaId: media.id }, priority: -5, maxAttempts: 2 });
+    const job = enqueueJob({ productId: state.product.id, type: 'catalogue_media', payload: { mediaId: media.id, approvedBatch }, priority: -5, maxAttempts: 2 });
     updateMedia(media.id, { jobId: job.id });
     logEvent('catalogue.media_requested', { productId: state.product.id, mediaId: media.id, slot, fixCodes, fixNote, test: media.isTest }, actorFrom(req.user));
   }

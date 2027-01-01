@@ -97,7 +97,7 @@ const PieceList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold text-stone-900">Your collection</h1>
-          <p className="text-sm text-stone-600">Approve the first photo before making the other two angles.</p>
+          <p className="text-sm text-stone-600">Approve the piece in Review to generate all three views.</p>
         </div>
         <label className="relative w-full sm:w-72">
           <span className="sr-only">Find a piece</span>
@@ -228,8 +228,7 @@ const Notice: React.FC<React.PropsWithChildren> = ({ children }) => (
 
 const PhotosStep: React.FC<{ ctx: Ctx; approved: number }> = ({ ctx, approved }) => {
   const { piece, busy, act } = ctx;
-  const firstApproved = piece.slots.angle1.status === 'approved';
-  const toMake = ANGLES.filter((s) => (firstApproved ? s !== 'angle1' : s === 'angle1') && piece.slots[s].status === 'empty');
+  const toMake = ANGLES.filter((s) => piece.slots[s].status === 'empty');
   const plan = catalogueViewsFor(piece.piece.itemType, piece.thirdView.code);
   const blocked = piece.missing.length > 0;
   return (
@@ -261,11 +260,11 @@ const PhotosStep: React.FC<{ ctx: Ctx; approved: number }> = ({ ctx, approved })
         {toMake.length > 0 ? (
           <>
             <div className="text-sm">
-              <strong>{!firstApproved ? 'First photo only. Approve before making the other two' : `${toMake.length} still to make`}</strong>
+              <strong>{`${toMake.length} still to make`}</strong>
               <p className="text-stone-600">{price(piece.mode, piece.costInr, toMake.length)}{piece.mode === 'live' && piece.costInr !== null && ' in all'}. Nothing starts until you press the button.</p>
             </div>
             <button type="button" className={MAIN} disabled={busy || blocked || !piece.aiReady} onClick={() => void act(() => api.makeCatalogue(piece, toMake))}>
-              Make {!firstApproved ? 'first photo' : toMake.length === 1 ? 'photo' : `${toMake.length} photos`}
+              Make {toMake.length === 1 ? 'photo' : `${toMake.length} photos`}
             </button>
           </>
         ) : piece.complete ? (
@@ -279,7 +278,7 @@ const PhotosStep: React.FC<{ ctx: Ctx; approved: number }> = ({ ctx, approved })
         ) : (
           <div className="text-sm">
             <strong>{approved} of 3 photos approved</strong>
-            <p className="text-stone-600">{firstApproved ? 'Approve all 3 product photos to complete this piece.' : 'The other two angles stay locked until you approve photo 1.'}</p>
+            <p className="text-stone-600">Check each finished view before approving its website file.</p>
           </div>
         )}
       </div>
@@ -402,9 +401,17 @@ const Controls: React.FC<{
   const { piece, busy, act } = ctx;
   const flagged = slot.status === 'ready' && slot.check?.status !== 'passed';
   const make = (issues: string[] = [], note = '') => act(() => api.makeCatalogue(piece, [slot.slot], issues, note));
-  const approve = (compared: boolean) => void act(() => api.approveCatalogue(slot.id!, compared));
+  const remaining = ANGLES.filter(s => s !== 'angle1' && piece.slots[s].status === 'empty');
+  const startRemaining = slot.slot === 'angle1' && remaining.length > 0;
+  const approveLabel = startRemaining ? `Approve & make ${remaining.length} more${piece.costInr == null ? '' : ' (~?' + (remaining.length * piece.costInr).toFixed(2) + ')'}` : 'Approve';
+  const approve = (compared: boolean) => void act(async () => {
+    const approved = await api.approveCatalogue(slot.id!, compared);
+    if (!startRemaining) return approved;
+    const pending = remaining.filter(s => approved.catalogue.slots[s].status === 'empty');
+    return pending.length ? api.makeCatalogue(approved.catalogue, pending) : approved;
+  });
 
-  if (slot.slot !== 'angle1' && piece.slots.angle1.status !== 'approved') return <p className="mt-3 text-sm text-stone-600">Locked until photo 1 is approved</p>;
+  if (slot.status === 'empty' && slot.slot !== 'angle1' && piece.slots.angle1.status !== 'approved') return <p className="mt-3 text-sm text-stone-600">Locked until photo 1 is approved</p>;
   if (panel === 'again') return <AgainPanel ctx={ctx} slot={slot} onSend={make} onCancel={() => setPanel(null)} />;
   return (
     <div className="mt-auto pt-3">
@@ -421,13 +428,13 @@ const Controls: React.FC<{
           <p className="text-sm font-medium text-stone-900">Does it match the real piece exactly?</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className={PLAIN} onClick={() => ctx.view(slot)}>Compare</button>
-            <button type="button" className={MAIN} disabled={busy} onClick={() => approve(true)}>Yes, approve</button>
+            <button type="button" className={MAIN} disabled={busy} onClick={() => approve(true)}>{approveLabel}</button>
             <button type="button" className={PLAIN} onClick={() => setPanel(null)}>Not yet</button>
           </div>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {slot.status === 'ready' && <button type="button" className={MAIN} disabled={busy} onClick={() => (flagged ? setPanel('compare') : approve(false))}>Approve</button>}
+          {slot.status === 'ready' && <button type="button" className={MAIN} disabled={busy} onClick={() => (flagged ? setPanel('compare') : approve(false))}>{approveLabel}</button>}
           {['ready', 'approved', 'failed'].includes(slot.status) && <button type="button" className={PLAIN} disabled={busy || !piece.aiReady} onClick={() => setPanel('again')}>Make again</button>}
           {slot.canGoBack && <button type="button" className={PLAIN} disabled={busy} onClick={() => void act(() => api.catalogueGoBack(slot.id!))}><RotateCcw className="h-4 w-4" /> Use the earlier one</button>}
         </div>

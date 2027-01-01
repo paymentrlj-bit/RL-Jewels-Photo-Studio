@@ -1,3 +1,4 @@
+import { queueApprovedViews } from '../queue/approvedViews';
 import { createHash } from 'node:crypto';
 import { unlinkSync } from 'node:fs';
 import { getDb } from '../db';
@@ -594,7 +595,10 @@ productsRouter.post('/products/:id/approve', requireManager, (req: Authenticated
     return;
   }
 
-  setProductStatus(product.id, 'approved', { reviewNote: String(req.body?.note || '') });
+  getDb().transaction(() => {
+    setProductStatus(product.id, 'approved', { reviewNote: String(req.body?.note || '') });
+    queueApprovedViews(product.id, req.user!.id);
+  })();
   // The catalogue copy is written now, once, instead of after every re-run of every piece.
   queueCopyIfNeeded(product.id);
   queueDriveExportIfConfigured(product.id);

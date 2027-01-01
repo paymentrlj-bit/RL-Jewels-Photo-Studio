@@ -411,7 +411,7 @@ const ReviewCard: React.FC<{
                 disabled={busy}
                 className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
               >
-                <CheckCircle2 className="w-4 h-4" /> Approve
+                <CheckCircle2 className="w-4 h-4" /> Approve &amp; generate 3 catalogue views
               </button>
             ) : (
               <p className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-stone-50 px-3 text-xs text-stone-500">Waiting for a manager to approve</p>
