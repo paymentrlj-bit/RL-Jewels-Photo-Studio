@@ -121,7 +121,7 @@ authRouter.get('/health', (_req, res) => {
       driveExport: isDriveConfigured(),
       axiomMirror: isAxiomConfigured(),
       catalogueMedia: config.catalogueMedia,
-      ringTransparency: 'colour-matte-v1',
+      productBackground: 'white',
     },
     erpMapping: config.erpMapping,
     build: frontendBuildId(),

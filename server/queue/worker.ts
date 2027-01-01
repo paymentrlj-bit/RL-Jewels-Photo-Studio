@@ -1,6 +1,3 @@
-import sharp from 'sharp';
-import { chooseScreen, screenInstruction, extractScreen } from '../imaging/ringMatte';
-import { transparentStudioPng } from '../imaging/transparentStudio';
 // Background workers that drain the job queue.
 //
 // The pipeline logic here - segment, enhance, audit, escalate once on failure,
@@ -61,7 +58,7 @@ import {
   type DetailInventory,
   type ReferenceImage,
 } from '../ai/inventory';
-import { familyFor, aspectRatioFor, describeItemType, parseLengthInches } from '../catalog/taxonomy';
+import { aspectRatioFor, describeItemType, parseLengthInches } from '../catalog/taxonomy';
 import { indexProduct } from '../similarity';
 import { whitenBackground } from '../imaging/background';
 import { computeRisk, inventoryNeeded } from '../catalog/risk';
@@ -720,8 +717,8 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
         itemType: product.itemType || null,
       });
       const reason = why.trigger === 'staff_request'
-        ? 'Your own photo, cut out on a transparent background. Nothing in it was redrawn.'
-        : `The AI version was not true to the piece (${why.reason.replace(/\.$/, '')}), so this is your own photo cut out on a transparent background instead. Nothing in it was redrawn - check it and approve, or reshoot.`;
+        ? 'Your own photo, cut out onto white. Nothing in it was redrawn.'
+        : `The AI version was not true to the piece (${why.reason.replace(/\.$/, '')}), so this is your own photo cut out onto white instead. Nothing in it was redrawn - check it and approve, or reshoot.`;
       // A successful Gemini call at all (the outline call this needed) is
       // proof the account isn't billing-capped, whichever path got here.
       clearBlockingIssue();
@@ -878,24 +875,15 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
   const buildEnhancePrompt = (refs: ReferenceImage[]) =>
     promptTemplate + contextBlock + segmentationBlock + inventoryBlock + memoryBlock + buildReferenceImagesBlock(refs) + framingBlock + naturalBlock + fixBlock;
 
-  const ringScreen = familyFor(product.itemType) === 'ring' ? await chooseScreen(Buffer.from(cleanBase64, 'base64')) : null;
-  const alphaByRender = new WeakMap<EnhanceResult, Buffer>();
   const runEnhance = (model: string, stage: string, prompt: string, refs: ReferenceImage[]) =>
     withTransientRetry(
-      () => enhanceImage(ai, model, cleanBase64, mimeType, prompt + (ringScreen ? screenInstruction(ringScreen) : ''), aspectRatio, refs, recordUsage(stage, model)),
+      () => enhanceImage(ai, model, cleanBase64, mimeType, prompt, aspectRatio, refs, recordUsage(stage, model)),
       3,
       deadline,
       recordAttempt(stage, model)
     );
 
   const whiten = async (e: EnhanceResult): Promise<EnhanceResult> => {
-    if (ringScreen) {
-      const png = await extractScreen(Buffer.from(e.imageBase64, 'base64'), ringScreen.channel);
-      const preview = await sharp(png).flatten({background:'white'}).png().toBuffer();
-      const forAudit = { imageBase64: preview.toString('base64'), mimeType: 'image/png' };
-      alphaByRender.set(forAudit, png);
-      return forAudit;
-    }
     try {
       const out = await whitenBackground(Buffer.from(e.imageBase64, 'base64'), e.mimeType);
       logEvent('pipeline.background_whitened', { requestId, productId: product.id, ...out.report });
@@ -905,16 +893,6 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
       return e;
     }
   };
-
-  async function extractForReview(render: EnhanceResult): Promise<Buffer | null> {
-    try {
-      return alphaByRender.get(render) ?? await transparentStudioPng(Buffer.from(render.imageBase64, 'base64'));
-    } catch {
-      const reason = 'The background could not be separated safely. Check pale edges and take a clearer reference.';
-      await reshootOrFaithful(reason, null, 1);
-      return null;
-    }
-  }
 
   // --- Attempt 1: default (cheap/fast) tier ---
   let enhanced: EnhanceResult | null = null;
@@ -975,12 +953,7 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
 
   // The image model often leaves a pale grey backdrop and the audit lets it
   // through; make it exactly white before anyone (or the audit) looks.
-  try {
-    enhanced = await whiten(enhanced);
-  } catch {
-    await reshootOrFaithful('Ring outline or background could not be isolated safely.', null, 1);
-    return;
-  }
+  enhanced = await whiten(enhanced);
   lastRender = enhanced;
 
   setJobStage(job.id, 'auditing');
@@ -997,9 +970,7 @@ async function runEnhanceJob(job: Job, workerId: string): Promise<void> {
       reportBlockingIssue(billing ? 'billing_cap' : 'quota_exceeded', billing ? BILLING_REASON : QUOTA_REASON);
     }
     logEvent('pipeline.audit_unavailable', { requestId, productId: product.id, errorMessage: debugDetail(err).slice(0, 400) });
-    const transparent = await extractForReview(enhanced);
-    if (!transparent) return;
-    const unchecked = saveImage({ productId: product.id, kind: 'processed', data: transparent, mimeType: 'image/png', source: 'upload' });
+    const unchecked = saveImage({ productId: product.id, kind: 'processed', data: enhanced.imageBase64, mimeType: enhanced.mimeType, source: 'upload' });
     await attachCutOut();
     await indexProduct(product.id, 'studio');
     const reason = 'The automatic check could not run, so nothing has compared this picture with your photo yet. Look at it closely against the original (counts, chains, engraving) before approving - or tap Fix to have it redone.';
@@ -1141,14 +1112,12 @@ Correct this specific issue while still following every rule above.`;
     }
   }
 
-  const transparent = await extractForReview(enhanced);
-  if (!transparent) return;
   // --- Success: persist the processed image and hand it to a human ---
   const processedPhoto = saveImage({
     productId: product.id,
     kind: 'processed',
-    data: transparent,
-    mimeType: 'image/png',
+    data: enhanced.imageBase64,
+    mimeType: enhanced.mimeType,
     source: 'upload',
   });
 

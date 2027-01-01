@@ -49,7 +49,7 @@ let photo: string;
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rlj-leaks-test-'));
   initDatabase(path.join(dir, 'test.db'));
-  photo = (await sharp({ create: { width: 256, height: 256, channels: 3, background: '#ffffff' } }).composite([{input: {create: {width: 80, height: 80, channels: 3, background: '#ba914b'}}}]).jpeg().toBuffer()).toString('base64');
+  photo = (await sharp({ create: { width: 256, height: 256, channels: 3, background: '#ffffff' } }).jpeg().toBuffer()).toString('base64');
 });
 
 afterAll(() => {
