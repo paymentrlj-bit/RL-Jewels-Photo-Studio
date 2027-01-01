@@ -350,8 +350,8 @@ export const ShootView: React.FC<ShootViewProps> = ({ batch, onQueued, recent, n
       }
 
       setJustQueued(form.cpc || form.itemType);
-      // Reset immediately - this is what makes the next capture instant.
-      setForm(EMPTY_FORM);
+      // Reset immediately - keep purity & gender sticky for fast batch shooting.
+      setForm((prev) => ({ ...EMPTY_FORM, purity: prev.purity, gender: prev.gender }));
       setSimilar([]);
       setChosenTags([]);
       setStaffNote('');

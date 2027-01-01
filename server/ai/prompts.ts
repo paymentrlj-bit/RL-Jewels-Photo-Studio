@@ -73,7 +73,8 @@ Look at how this specific piece was actually made - cast or hand-fabricated, mac
 * Remove dust, fingerprints, and handling smudges from the metal surface. Do not soften or blur any engraving or manufacturing texture - it must stay sharp and legible.
 * Hallmark stamps (e.g. 916) do not matter for these photos. Never add one; if one is visible it may stay or fade, and it is never worth sacrificing any other detail for.
 * Many pieces deliberately combine finishes - mirror-polished areas next to matte, sandblasted or satin areas, diamond-cut facets, textured grounds behind polished motifs. Keep that contrast exactly where it is: polish the polished areas, keep the matte areas matte. Never give the whole piece one uniform shine - the contrast is part of the design.
-* Preserve local contrast in engraved grooves, overlapping chains, pearl lustre and pav? facets. Do not raise midtones to match the backdrop. Compare every motif, prong, link and dangling element to the reference before output.
+* Preserve local contrast in engraved grooves, overlapping chains, pearl lustre and pave facets. Do not raise midtones to match the backdrop. Compare every motif, prong, link and dangling element to the reference before output.
+* Render rich, authentic Indian gold colour (warm, deep 22kt/18kt yellow - never pale, chalky, or washed out) with crisp, edge-to-edge macro sharpness on filigree, kundan/polki settings, prongs, and gemstone facets, without adding artificial starbursts or softening fine metalwork.
 * Balance exposure so metal highlights are not blown out to pure white and shadow areas keep visible detail and depth.
 
 ===== ALLOWED BACKGROUND / COMPOSITION CHANGES =====
