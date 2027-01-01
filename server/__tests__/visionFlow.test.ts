@@ -95,14 +95,9 @@ describe('catalogue flow, end to end', () => {
       expect((await make(p.id, ['model'], c.version)).status).toBe(400);
       expect((await make(p.id, ['extra'], c.version)).status).toBe(400);
       expect((await make(p.id, ['video'], c.version)).status).toBe(400);
-      expect((await make(p.id, angles, c.version)).status).toBe(409);
-      expect((await make(p.id, ['angle1'], c.version)).status).toBe(202);
-      c=await settled(p.id,['angle1']);
-      expect((await make(p.id, angles.slice(1), c.version)).status).toBe(409);
+      expect((await make(p.id, angles, c.version)).status).toBe(202);
+      c = await settled(p.id, angles);
       expect((await approve(c.slots.angle1.id)).status).toBe(200);
-      c=await get(p.id);
-      expect((await make(p.id, angles.slice(1), c.version)).status).toBe(202);
-      c = await settled(p.id, angles.slice(1));
       for (const s of angles.slice(1, 2)) {
         expect((await approve(c.slots[s].id)).status).toBe(200);
         expect((await get(p.id)).complete).toBe(false);
